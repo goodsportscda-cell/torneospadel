@@ -67,7 +67,7 @@ function formatMatchScore(match?: MasterMatchDB): string | null {
       ? `${match.set3_local}-${match.set3_visitante}`
       : null,
   ].filter(Boolean);
-  return sets.length > 0 ? sets.join("  ·  ") : null;
+  return sets.length > 0 ? sets.join(" · ") : null;
 }
 
 function formatScheduleText(match?: MasterMatchDB): string {
@@ -77,7 +77,63 @@ function formatScheduleText(match?: MasterMatchDB): string {
   if (diaObj) parts.push(diaObj.shortLabel.toUpperCase());
   if (match.hora) parts.push(`${match.hora} HS`);
   if (match.cancha) parts.push(`CANCHA ${match.cancha}`);
-  return parts.length > 0 ? parts.join(" · ") : "HORARIO A CONFIRMAR";
+  return parts.length > 0 ? parts.join(" • ") : "HORARIO A CONFIRMAR";
+}
+
+function MasterLogoFallback() {
+  return (
+    <div className="relative flex flex-col items-center justify-center py-2 select-none" style={{ width: 340 }}>
+      <div
+        style={{
+          color: "#E10600",
+          fontSize: 64,
+          lineHeight: 0.85,
+          letterSpacing: "-0.02em",
+        }}
+        className="font-black uppercase w-full text-center"
+      >
+        GOOD
+      </div>
+      <div
+        style={{
+          color: "transparent",
+          WebkitTextStroke: "2.5px #E10600",
+          fontSize: 60,
+          lineHeight: 0.9,
+          letterSpacing: "0.02em",
+        }}
+        className="font-black uppercase w-full text-center"
+      >
+        PADEL
+      </div>
+      <div className="relative flex items-center justify-end w-full pr-3 -mt-6">
+        <span
+          style={{
+            color: "#FFFFFF",
+            fontFamily: "Georgia, 'Times New Roman', serif",
+            fontStyle: "italic",
+            fontSize: 52,
+            transform: "rotate(-8deg)",
+            textShadow: "0 4px 16px rgba(0,0,0,0.85)",
+          }}
+          className="absolute left-3 -top-5 font-bold"
+        >
+          Master
+        </span>
+        <span
+          style={{
+            color: "#FFFFFF",
+            fontSize: 52,
+            lineHeight: 0.9,
+            letterSpacing: "0.04em",
+          }}
+          className="font-black"
+        >
+          2026
+        </span>
+      </div>
+    </div>
+  );
 }
 
 function PlacaMatchCard({
@@ -115,25 +171,29 @@ function PlacaMatchCard({
       }}
       className="rounded-xl px-4 py-3.5 flex flex-col justify-between w-full"
     >
-      {/* Top tag */}
+      {/* Etiqueta del partido en Amarillo #FFD700 */}
       <div className="flex items-center justify-between gap-2 mb-2.5">
         <span
-          style={{ color: "#E10600" }}
+          style={{ color: "#FFD700" }}
           className="text-[13px] font-black uppercase tracking-[0.14em]"
         >
           {label}
         </span>
         {isFinal && (
           <span
-            style={{ backgroundColor: "#E10600", color: "#FFFFFF" }}
+            style={{
+              backgroundColor: "#E10600",
+              color: "#FFD700",
+              border: "1px solid #FFD700",
+            }}
             className="px-2 py-0.5 rounded text-[11px] font-black uppercase tracking-widest flex items-center gap-1"
           >
-            <Trophy className="w-3 h-3" /> CAMPEÓN
+            🏆 CAMPEÓN
           </span>
         )}
       </div>
 
-      {/* Teams */}
+      {/* Parejas */}
       <div className="space-y-2">
         <div
           style={{
@@ -153,13 +213,13 @@ function PlacaMatchCard({
               {localTeam ? localTeam.seed : "-"}
             </span>
             <span
-              style={{ color: localTeam ? "#FFFFFF" : "#777777" }}
-              className="text-[15px] font-extrabold uppercase tracking-wide truncate"
+              style={{ color: localTeam ? "#FFFFFF" : "#888888" }}
+              className="text-[14px] font-extrabold uppercase tracking-wide truncate"
             >
               {localText}
             </span>
           </div>
-          {localWon && <Trophy className="w-4 h-4 shrink-0" style={{ color: "#FF1E1E" }} />}
+          {localWon && <Trophy className="w-4 h-4 shrink-0" style={{ color: "#FFD700" }} />}
         </div>
 
         <div
@@ -180,17 +240,17 @@ function PlacaMatchCard({
               {visitTeam ? visitTeam.seed : "-"}
             </span>
             <span
-              style={{ color: visitTeam ? "#FFFFFF" : "#777777" }}
-              className="text-[15px] font-extrabold uppercase tracking-wide truncate"
+              style={{ color: visitTeam ? "#FFFFFF" : "#888888" }}
+              className="text-[14px] font-extrabold uppercase tracking-wide truncate"
             >
               {visitText}
             </span>
           </div>
-          {visitWon && <Trophy className="w-4 h-4 shrink-0" style={{ color: "#FF1E1E" }} />}
+          {visitWon && <Trophy className="w-4 h-4 shrink-0" style={{ color: "#FFD700" }} />}
         </div>
       </div>
 
-      {/* Bottom info: Score or Schedule */}
+      {/* Resultado o programación */}
       <div
         style={{ borderTop: "1px solid #222222" }}
         className="mt-2.5 pt-2 flex items-center justify-between gap-2"
@@ -204,7 +264,7 @@ function PlacaMatchCard({
           </span>
         ) : (
           <span
-            style={{ color: "#999999" }}
+            style={{ color: "#A3A3A3" }}
             className="text-[11px] font-bold tracking-wider uppercase truncate"
           >
             {schedStr}
@@ -226,7 +286,7 @@ function PosterCanvas({
   const teamMap = new Map(teams.map((t) => [t.id, t]));
   const byNum = new Map(matches.map((m) => [m.numero_partido, m]));
 
-  const masterLogoSrc = masterLogoFailed ? goodPadelLogo : "/assets/logo-master.png";
+  const leftClubLogo = clubLogoUrl || goodPadelLogo;
 
   return (
     <div
@@ -239,11 +299,11 @@ function PosterCanvas({
       }}
       className="relative overflow-hidden flex flex-col justify-between select-none"
     >
-      {/* Fondo con gradiente radial sutil y líneas geométricas deportivas rojas al 15% */}
+      {/* Fondo con gradiente radial oscuro y líneas geométricas deportivas */}
       <div
         style={{
           background:
-            "radial-gradient(circle at 50% 42%, rgba(225, 6, 0, 0.14) 0%, rgba(10, 10, 10, 0) 68%)",
+            "radial-gradient(circle at 50% 42%, rgba(225, 6, 0, 0.12) 0%, rgba(10, 10, 10, 0) 68%)",
         }}
         className="absolute inset-0 pointer-events-none"
       />
@@ -253,132 +313,126 @@ function PosterCanvas({
         viewBox="0 0 1080 1920"
         className="absolute inset-0 pointer-events-none"
       >
-        <line x1="-100" y1="320" x2="1180" y2="80" stroke="rgba(225,6,0,0.15)" strokeWidth="2" />
-        <line x1="-100" y1="360" x2="1180" y2="120" stroke="rgba(225,6,0,0.08)" strokeWidth="1" />
-        <line x1="-100" y1="1760" x2="1180" y2="1520" stroke="rgba(225,6,0,0.15)" strokeWidth="2" />
-        <line x1="90" y1="0" x2="90" y2="1920" stroke="rgba(255,255,255,0.03)" strokeWidth="1" />
-        <line x1="990" y1="0" x2="990" y2="1920" stroke="rgba(255,255,255,0.03)" strokeWidth="1" />
+        <line x1="-100" y1="360" x2="1180" y2="120" stroke="rgba(225,6,0,0.14)" strokeWidth="2" />
+        <line x1="-100" y1="1760" x2="1180" y2="1520" stroke="rgba(225,6,0,0.14)" strokeWidth="2" />
+        <line x1="80" y1="0" x2="80" y2="1920" stroke="rgba(255,255,255,0.03)" strokeWidth="1" />
+        <line x1="1000" y1="0" x2="1000" y2="1920" stroke="rgba(255,255,255,0.03)" strokeWidth="1" />
       </svg>
 
-      {/* HEADER (Superior) */}
-      <header className="relative z-10 px-12 pt-12 pb-6 flex flex-col items-center text-center">
-        <div className="w-full flex items-center justify-between mb-6">
-          <div className="flex items-center gap-4">
+      {/* HEADER */}
+      <header className="relative z-10 px-12 pt-10 pb-4 flex flex-col items-center text-center">
+        {/* Esquinas: Izquierda únicamente Good Sports | Derecha únicamente Padel ID */}
+        <div className="w-full flex items-center justify-between mb-2">
+          <img
+            src={leftClubLogo}
+            alt={clubNombre || "Good Sports"}
+            crossOrigin="anonymous"
+            className="h-20 w-20 object-contain rounded-full border border-[#262626] bg-black p-1"
+          />
+          <img
+            src={padelIdLogo}
+            alt="Padel ID"
+            crossOrigin="anonymous"
+            className="h-20 w-20 object-cover rounded-xl border border-[#262626]"
+          />
+        </div>
+
+        {/* Centro superior: LOGO OFICIAL DEL MASTER (~340px con mix-blend-mode: lighten + fallback tipográfico) */}
+        <div className="flex items-center justify-center my-1">
+          {masterLogoFailed ? (
+            <MasterLogoFallback />
+          ) : (
             <img
-              src={masterLogoSrc}
+              src="/assets/logo-master.png"
               alt="Good Padel Master 2026"
               crossOrigin="anonymous"
               onError={() => setMasterLogoFailed(true)}
-              className="h-24 w-24 object-contain rounded-xl bg-black/50 p-1.5 border border-[#222222]"
+              style={{
+                width: 340,
+                height: "auto",
+                mixBlendMode: "lighten",
+              }}
+              className="object-contain"
             />
-            <div className="text-left">
-              <div
-                style={{ color: "#E10600" }}
-                className="text-base font-black uppercase tracking-[0.28em]"
-              >
-                GOOD PADEL MASTER 2026
-              </div>
-              <div
-                style={{ color: "#E5E5E5" }}
-                className="text-sm font-bold uppercase tracking-[0.18em] mt-1"
-              >
-                3 AL 6 DE DICIEMBRE · SEDE OFICIAL
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            {clubLogoUrl && (
-              <img
-                src={clubLogoUrl}
-                alt={clubNombre || "Good Sports"}
-                crossOrigin="anonymous"
-                className="h-16 w-16 object-contain rounded-full border border-[#222222] bg-black p-1"
-              />
-            )}
-            <img
-              src={padelIdLogo}
-              alt="Padel ID"
-              crossOrigin="anonymous"
-              className="h-16 w-16 object-cover rounded-xl border border-[#222222]"
-            />
-          </div>
+          )}
         </div>
 
-        {/* Título Principal */}
-        <div
-          style={{ color: "#E10600" }}
-          className="text-2xl font-black uppercase tracking-[0.35em] mb-2"
-        >
-          MASTER FINAL
+        {/* Sub-línea debajo del logo */}
+        <div className="text-base font-extrabold uppercase tracking-[0.24em] mt-1">
+          <span style={{ color: "#FFFFFF" }}>3 AL 6 DE DICIEMBRE</span>
+          <span style={{ color: "#E10600" }} className="mx-2.5">•</span>
+          <span style={{ color: "#E10600" }}>SEDE GOOD SPORTS</span>
         </div>
+
+        {/* Título principal de categoría */}
         <h1
           style={{ color: "#FFFFFF" }}
-          className="text-6xl font-black uppercase tracking-wider leading-none"
+          className="text-5xl font-black uppercase tracking-wider leading-tight mt-4"
         >
           CATEGORÍA: {categoriaLabel.toUpperCase()}
         </h1>
-        <div className="mt-4 flex items-center gap-3">
+
+        {/* Línea descriptiva */}
+        <div className="mt-3 flex items-center gap-3">
           <span style={{ backgroundColor: "#E10600" }} className="h-[3px] w-14 inline-block" />
           <span
-            style={{ color: "#E5E5E5" }}
-            className="text-lg font-extrabold uppercase tracking-[0.26em]"
+            style={{ color: "#FFD700" }}
+            className="text-base font-black uppercase tracking-[0.26em]"
           >
-            CUADRO FINAL — DESDE CUARTOS
+            CUADRO FINAL • DESDE CUARTOS
           </span>
           <span style={{ backgroundColor: "#E10600" }} className="h-[3px] w-14 inline-block" />
         </div>
       </header>
 
-      {/* BRACKET DE COMPETICIÓN (Centro - 3 columnas conectadas de izquierda a derecha) */}
-      <main className="relative z-10 flex-1 px-10 py-4 flex items-center justify-center">
-        <div className="relative w-full h-[1180px]">
-          {/* Líneas conectoras SVG en rojo #E10600, grosor 2px */}
+      {/* BRACKET DE COMPETICIÓN (Centro - 3 Columnas) */}
+      <main className="relative z-10 flex-1 px-10 py-2 flex items-center justify-center">
+        <div className="relative w-full h-[1080px]">
+          {/* Conectores SVG rojos #E10600 de 2px continuos */}
           <svg
             width="1000"
-            height="1180"
-            viewBox="0 0 1000 1180"
+            height="1080"
+            viewBox="0 0 1000 1080"
             className="absolute inset-0 w-full h-full pointer-events-none"
           >
-            {/* QF1 (y=170) & QF2 (y=440) -> SF1 (y=305) */}
+            {/* QF1 & QF2 -> SF1 */}
             <path
-              d="M 310 170 L 335 170 L 335 440 L 310 440 M 335 305 L 355 305"
+              d="M 310 165 L 335 165 L 335 415 L 310 415 M 335 290 L 355 290"
               fill="none"
               stroke="#E10600"
-              strokeWidth="2.5"
+              strokeWidth="2"
             />
-            {/* QF3 (y=740) & QF4 (y=1010) -> SF2 (y=875) */}
+            {/* QF3 & QF4 -> SF2 */}
             <path
-              d="M 310 740 L 335 740 L 335 1010 L 310 1010 M 335 875 L 355 875"
+              d="M 310 685 L 335 685 L 335 935 L 310 935 M 335 810 L 355 810"
               fill="none"
               stroke="#E10600"
-              strokeWidth="2.5"
+              strokeWidth="2"
             />
-            {/* SF1 (y=305) & SF2 (y=875) -> FINAL (y=590) */}
+            {/* SF1 & SF2 -> FINAL */}
             <path
-              d="M 650 305 L 675 305 L 675 875 L 650 875 M 675 590 L 695 590"
+              d="M 650 290 L 675 290 L 675 810 L 650 810 M 675 550 L 695 550"
               fill="none"
               stroke="#E10600"
-              strokeWidth="2.5"
+              strokeWidth="2"
             />
           </svg>
 
-          {/* Encabezados de Columnas */}
-          <div className="grid grid-cols-3 gap-10 mb-4">
-            <div style={{ color: "#E10600" }} className="text-sm font-black uppercase tracking-[0.22em] text-center">
+          {/* Encabezados de Columnas en Amarillo #FFD700 */}
+          <div className="grid grid-cols-3 gap-10 mb-3">
+            <div style={{ color: "#FFD700" }} className="text-sm font-black uppercase tracking-[0.22em] text-center">
               CUARTOS DE FINAL
             </div>
-            <div style={{ color: "#E10600" }} className="text-sm font-black uppercase tracking-[0.22em] text-center">
+            <div style={{ color: "#FFD700" }} className="text-sm font-black uppercase tracking-[0.22em] text-center">
               SEMIFINALES
             </div>
-            <div style={{ color: "#FF1E1E" }} className="text-sm font-black uppercase tracking-[0.22em] text-center">
+            <div style={{ color: "#FFD700" }} className="text-sm font-black uppercase tracking-[0.22em] text-center">
               GRAN FINAL
             </div>
           </div>
 
-          {/* 3 Columnas del Bracket */}
-          <div className="grid grid-cols-3 gap-10 h-[1120px] items-stretch">
-            {/* Columna 1: 4tos de Final */}
+          {/* 3 Columnas */}
+          <div className="grid grid-cols-3 gap-10 h-[1020px] items-stretch">
             <div className="flex flex-col justify-between py-2">
               <PlacaMatchCard match={byNum.get(1)} teamMap={teamMap} label="CUARTOS 1" />
               <PlacaMatchCard match={byNum.get(2)} teamMap={teamMap} label="CUARTOS 2" />
@@ -386,13 +440,11 @@ function PosterCanvas({
               <PlacaMatchCard match={byNum.get(4)} teamMap={teamMap} label="CUARTOS 4" />
             </div>
 
-            {/* Columna 2: Semifinales */}
-            <div className="flex flex-col justify-around py-16">
+            <div className="flex flex-col justify-around py-14">
               <PlacaMatchCard match={byNum.get(5)} teamMap={teamMap} label="SEMIFINAL 1" />
               <PlacaMatchCard match={byNum.get(6)} teamMap={teamMap} label="SEMIFINAL 2" />
             </div>
 
-            {/* Columna 3: Final */}
             <div className="flex flex-col justify-center">
               <PlacaMatchCard match={byNum.get(7)} teamMap={teamMap} label="FINAL MASTER" isFinal />
             </div>
@@ -400,7 +452,7 @@ function PosterCanvas({
         </div>
       </main>
 
-      {/* FOOTER (Inferior) */}
+      {/* PIE DE PLACA / ZÓCALO */}
       <footer
         style={{
           backgroundColor: "#000000",
@@ -408,37 +460,17 @@ function PosterCanvas({
         }}
         className="relative z-10 px-12 py-8 flex items-center justify-between"
       >
-        <div className="flex items-center gap-4">
-          <span
-            style={{ color: "#FFFFFF" }}
-            className="text-2xl font-black uppercase tracking-[0.22em]"
-          >
-            {clubNombre?.toUpperCase() || "GOOD SPORTS"}
-          </span>
-          <span style={{ color: "#E10600" }} className="text-2xl font-black">
-            ×
-          </span>
-          <span
-            style={{ color: "#E5E5E5" }}
-            className="text-xl font-extrabold uppercase tracking-[0.18em]"
-          >
-            PADEL ID
-          </span>
+        <div className="text-xl font-black uppercase tracking-[0.2em]">
+          <span style={{ color: "#FFFFFF" }}>GOODSPORTS</span>
+          <span style={{ color: "#E10600" }} className="mx-3">•</span>
+          <span style={{ color: "#FFFFFF" }}>CARMEN DE ARECO</span>
         </div>
 
-        <div className="text-right">
-          <div
-            style={{ color: "#E10600" }}
-            className="text-xs font-black uppercase tracking-[0.22em]"
-          >
-            POWERED BY PADEL ID
-          </div>
-          <div
-            style={{ color: "#999999" }}
-            className="text-sm font-bold tracking-wider mt-1"
-          >
-            Sede Oficial • www.padelid.com • @padelid.ar
-          </div>
+        <div
+          style={{ color: "#E10600" }}
+          className="text-base font-black uppercase tracking-[0.22em]"
+        >
+          POWERED BY <span style={{ color: "#FFFFFF" }}>PADEL ID</span>
         </div>
       </footer>
     </div>
@@ -484,7 +516,6 @@ export function MasterLlavePlacaModal({
     }
   };
 
-  // Escala visual dentro del modal (1080x1920 -> ~340x604)
   const previewScale = 0.31;
 
   return (
@@ -506,7 +537,6 @@ export function MasterLlavePlacaModal({
           </div>
         )}
 
-        {/* Previsualización escalada centrada */}
         <div className="flex justify-center py-2">
           <div
             style={{
@@ -532,7 +562,6 @@ export function MasterLlavePlacaModal({
           </div>
         </div>
 
-        {/* Nodo oculto a escala real 1080x1920 para captura limpia con html-to-image */}
         <div
           aria-hidden="true"
           style={{
