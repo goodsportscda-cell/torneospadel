@@ -31,6 +31,7 @@ import {
   Eye,
   EyeOff,
   GitBranch,
+  Image as ImageIcon,
   Loader2,
   RefreshCw,
   RotateCcw,
@@ -75,6 +76,7 @@ import {
   type Suma7RankingPlayerOption,
 } from "@/lib/masterService";
 import { MasterBracketView } from "@/components/master/MasterBracketView";
+import { MasterLlavePlacaModal } from "@/components/master/MasterLlavePlacaModal";
 import { uploadPartidoPhoto } from "@/lib/partidoPhotoUpload";
 
 type Suma7Draft = {
@@ -128,6 +130,7 @@ export default function Master2026Admin() {
   const [s3L, setS3L] = useState("");
   const [s3V, setS3V] = useState("");
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [placaOpen, setPlacaOpen] = useState(false);
 
   // Schedule filter
   const [diaFiltro, setDiaFiltro] = useState<string>("todos");
@@ -1175,7 +1178,15 @@ export default function Master2026Admin() {
                           QF1 (1v8), QF2 (4v5), QF3 (3v6), QF4 (2v7) → Semifinales → Final. Hacé clic en un partido para cargar el resultado (al mejor de 3 sets).
                         </CardDescription>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setPlacaOpen(true)}
+                          className="gap-1.5 font-bold"
+                        >
+                          <ImageIcon className="h-3.5 w-3.5 text-red-600" /> Generar Placa (4tos en adelante)
+                        </Button>
                         {catMatches.length > 0 && (
                           <Button
                             variant="outline"
@@ -1366,6 +1377,19 @@ export default function Master2026Admin() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Modal: Placa Gráfica Good Sports (1080x1920) */}
+      {activeCategory && (
+        <MasterLlavePlacaModal
+          open={placaOpen}
+          onOpenChange={setPlacaOpen}
+          categoriaLabel={activeCategory.spec.label}
+          matches={catMatches}
+          teams={catTeams}
+          clubNombre={clubActivo?.nombre || "GOOD SPORTS"}
+          clubLogoUrl={clubActivo?.logo_url}
+        />
+      )}
 
       {/* Dialog: Cargar Resultado Mejor de 3 Sets */}
       <Dialog open={Boolean(scoreMatch)} onOpenChange={(open) => !open && setScoreMatch(null)}>
