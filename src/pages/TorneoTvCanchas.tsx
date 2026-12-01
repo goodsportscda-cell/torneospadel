@@ -10,6 +10,8 @@ import { LiveScoreSummary } from "@/components/marcador/LiveScoreSummary";
 import type { PadelState } from "@/logic/padelLogic";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { isCourtActive, normalizeActiveCourtIds } from "@/lib/activeCourts";
+import { MASTER_RONDA_LABELS } from "@/lib/master2026";
+import { fetchMasterEditionData, formatTeamDisplayName, getOrCreateMasterEdition } from "@/lib/masterService";
 
 type PartidoTv = {
   id: string;
@@ -25,7 +27,42 @@ type PartidoTv = {
   fotoPosition: FotoPosition;
   sets: { numero_set: number; games_local: number; games_visitante: number }[];
   marcadorEnVivo: PadelState | null;
+  esMaster?: boolean;
+  masterCategoria?: string;
+  masterInstancia?: string;
 };
+
+function renderPartidoHeaderLeft(partido: PartidoTv, withPhoto: boolean) {
+  if (!partido.esMaster) {
+    return withPhoto ? (
+      <span className="rounded-full bg-black/70 backdrop-blur-md px-3.5 py-1 text-xs font-black uppercase tracking-wider text-cyan-300 border border-white/10 shadow-lg">
+        {partido.torneoNombre}
+      </span>
+    ) : (
+      <span className="truncate text-xs font-black uppercase tracking-wider text-cyan-200">
+        {partido.torneoNombre}
+      </span>
+    );
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+      <span className="rounded-full bg-gradient-to-r from-[#E10600] to-amber-500 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-white border border-amber-300/60 shadow-lg">
+        MASTER 2026
+      </span>
+      {partido.masterCategoria && (
+        <span className="rounded-full bg-black/75 backdrop-blur-md px-2.5 py-1 text-[11px] font-black uppercase tracking-wider text-white border border-white/15">
+          {partido.masterCategoria}
+        </span>
+      )}
+      {partido.masterInstancia && (
+        <span className="rounded-full bg-black/80 backdrop-blur-md px-2.5 py-1 text-[11px] font-black uppercase tracking-wider text-[#FFD700] border border-[#FFD700]/45">
+          {partido.masterInstancia}
+        </span>
+      )}
+    </div>
+  );
+}
 
 const PARTIDOS_DEMO: PartidoTv[] = [
   {
@@ -179,25 +216,73 @@ function TorneoTvCanchasContent() {
       }
       cargando = true;
       try {
-        const torneosQuery = supabase
-          .from("torneos")
-          .select("id, nombre, tipo, canchas_asignadas, canchas_count")
-          .in("tipo", [...TIPOS_TORNEO_TV]);
-        const { data: torneos, error: errorTorneos } = torneoIdsSolicitados.length
-          ? await torneosQuery.in("id", torneoIdsSolicitados)
-          : await torneosQuery.eq("club_id", tenant!.club!.id).eq("estado", "en_curso");
-        if (errorTorneos) throw errorTorneos;
-        const torneosLista = (torneos ?? []) as any[];
+        const regularTorneoIdsSolicitados = torneoIdsSolicitados.filter((id) => id !== "master_2026");
+        const includeMaster =
+          Boolean(tenant?.club?.id) &&
+          (torneoIdsSolicitados.length === 0 || torneoIdsSolicitados.includes("master_2026"));
+
+        let torneosLista: any[] = [];
+        if (torneoIdsSolicitados.length === 0 || regularTorneoIdsSolicitados.length > 0) {
+          const torneosQuery = supabase
+            .from("torneos")
+            .select("id, nombre, tipo, canchas_asignadas, canchas_count")
+            .in("tipo", [...TIPOS_TORNEO_TV]);
+          const { data: torneos, error: errorTorneos } = regularTorneoIdsSolicitados.length
+            ? await torneosQuery.in("id", regularTorneoIdsSolicitados)
+            : await torneosQuery.eq("club_id", tenant!.club!.id).eq("estado", "en_curso");
+          if (errorTorneos) throw errorTorneos;
+          torneosLista = (torneos ?? []) as any[];
+        }
         const torneoIds = torneosLista.map((torneo) => torneo.id as string);
         activeTorneoIdsRef.current = torneoIds;
-        if (torneoIds.length === 0) {
-          if (!cancelado) {
-            setNombresTorneos([]);
-            setPartidos([]);
-            setError(false);
-            setActualizado(new Date());
+
+        const masterFilas: PartidoTv[] = [];
+        const masterCourtIds: number[] = [];
+        if (includeMaster && tenant?.club?.id) {
+          try {
+            const edition = await getOrCreateMasterEdition(tenant.club.id, 2026, false);
+            if (edition) {
+              const { teams, matches } = await fetchMasterEditionData(edition.id, tenant.club.id);
+              const teamMap = new Map(teams.map((t) => [t.id, t]));
+              for (const m of matches) {
+                if (m.cancha && Number.isFinite(Number(m.cancha))) {
+                  masterCourtIds.push(Number(m.cancha));
+                }
+                const estadoUi = m.estado === "en_curso" ? "en_juego" : m.estado;
+                const setsList: { numero_set: number; games_local: number; games_visitante: number }[] = [];
+                if (m.set1_local != null && m.set1_visitante != null) {
+                  setsList.push({ numero_set: 1, games_local: m.set1_local, games_visitante: m.set1_visitante });
+                }
+                if (m.set2_local != null && m.set2_visitante != null) {
+                  setsList.push({ numero_set: 2, games_local: m.set2_local, games_visitante: m.set2_visitante });
+                }
+                if (m.set3_local != null && m.set3_visitante != null) {
+                  setsList.push({ numero_set: 3, games_local: m.set3_local, games_visitante: m.set3_visitante });
+                }
+                const fechaHora = m.dia && m.hora ? `${m.dia}T${m.hora}` : m.dia || null;
+                masterFilas.push({
+                  id: m.id,
+                  torneoId: "master_2026",
+                  torneoTipo: "master_2026",
+                  torneoNombre: `Master 2026 • ${m.categoria}`,
+                  cancha: m.cancha ? `Cancha ${m.cancha}` : null,
+                  estado: estadoUi,
+                  fechaHora,
+                  local: formatTeamDisplayName(m.team_local_id ? teamMap.get(m.team_local_id) : null),
+                  visitante: formatTeamDisplayName(m.team_visitante_id ? teamMap.get(m.team_visitante_id) : null),
+                  fotoUrl: m.photo_url || null,
+                  fotoPosition: { x: 50, y: 16 },
+                  sets: setsList,
+                  marcadorEnVivo: null,
+                  esMaster: true,
+                  masterCategoria: m.categoria,
+                  masterInstancia: MASTER_RONDA_LABELS[m.ronda] || m.ronda,
+                });
+              }
+            }
+          } catch (masterErr) {
+            console.warn("[TorneoTvCanchas] Error cargando Master 2026:", masterErr);
           }
-          return;
         }
 
         const unionAsignadas = torneosLista.flatMap((torneo) =>
@@ -209,8 +294,25 @@ function TorneoTvCanchasContent() {
         );
         const configuredCourtIds = canchasKey
           ? normalizeActiveCourtIds(canchasKey, [1, 2, 3])
-          : normalizeActiveCourtIds(unionAsignadas, [1, 2, 3]);
+          : normalizeActiveCourtIds([...unionAsignadas, ...masterCourtIds], [1, 2, 3]);
         activeCourtIdsRef.current = configuredCourtIds;
+
+        if (torneoIds.length === 0) {
+          const visiblesMaster = masterFilas.filter(
+            (partido) =>
+              partido.estado === "finalizado" ||
+              ((partido.estado === "en_juego" || partido.estado === "programado" || (partido.estado === "pendiente" && partido.cancha)) &&
+                isCourtActive(partido.cancha, configuredCourtIds)),
+          );
+          if (!cancelado) {
+            setNombresTorneos(masterFilas.length > 0 ? ["Good Padel Master 2026"] : []);
+            setActiveCourtIds(configuredCourtIds);
+            setPartidos(visiblesMaster);
+            setError(false);
+            setActualizado(new Date());
+          }
+          return;
+        }
 
         const [{ data: zonas, error: errorZonas }, { data: llaves, error: errorLlaves }, { data: inscripciones, error: errorInscripciones }, { data: individuales, error: errorIndividuales }] = await Promise.all([
           supabase.from("zonas").select("id, nombre, torneo_id").in("torneo_id", torneoIds),
@@ -311,6 +413,8 @@ function TorneoTvCanchasContent() {
           filas.push({ id: partido.id, torneoId: partido.torneo_id, torneoTipo: "americano_individual", torneoNombre: nombres.get(partido.torneo_id) ?? "Torneo", cancha: partido.cancha, estado: partido.estado, fechaHora, local: pareja1, visitante: pareja2, fotoUrl: partido.foto_url || extractFotoFromNotas(notasTorneos.get(partido.torneo_id), partido.id), fotoPosition: extractFotoPositionFromNotas(notasTorneos.get(partido.torneo_id), partido.id) ?? { x: 50, y: 16 }, sets: setsIndividuales.get(partido.id) ?? [], marcadorEnVivo: partido.marcador_en_vivo ?? null });
         }
 
+        filas.push(...masterFilas);
+
         const visibles = filas.filter(
           (partido) =>
             partido.estado === "finalizado" ||
@@ -318,7 +422,11 @@ function TorneoTvCanchasContent() {
               isCourtActive(partido.cancha, configuredCourtIds)),
         );
         if (cancelado) return;
-        setNombresTorneos(torneosLista.map((torneo) => torneo.nombre));
+        const nombresActivos = torneosLista.map((torneo) => torneo.nombre);
+        if (masterFilas.length > 0) {
+          nombresActivos.push("Good Padel Master 2026");
+        }
+        setNombresTorneos(nombresActivos);
         setActiveCourtIds(configuredCourtIds);
         setPartidos(visibles);
         setActualizado(new Date());
@@ -370,6 +478,13 @@ function TorneoTvCanchasContent() {
         (payload) => {
           const cancha = (payload.new as any)?.cancha ?? (payload.old as any)?.cancha;
           if (!isCourtActive(cancha, activeCourtIdsRef.current)) return;
+          void cargar();
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "master_matches" },
+        () => {
           void cargar();
         },
       )
@@ -668,10 +783,8 @@ function TorneoTvCanchasContent() {
                               />
                               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30 pointer-events-none" />
                               <div className="absolute top-4 left-4 right-4 flex items-center justify-between gap-2 z-10">
-                                <span className="rounded-full bg-black/70 backdrop-blur-md px-3.5 py-1 text-xs font-black uppercase tracking-wider text-cyan-300 border border-white/10 shadow-lg">
-                                  {partidoEnJuego.torneoNombre}
-                                </span>
-                                <span className="flex items-center gap-2 rounded-full bg-rose-500/90 backdrop-blur-md px-4 py-1 text-xs font-black uppercase tracking-widest text-white shadow-[0_0_20px_rgba(244,63,94,0.7)]">
+                                {renderPartidoHeaderLeft(partidoEnJuego, true)}
+                                <span className="flex items-center gap-2 rounded-full bg-rose-500/90 backdrop-blur-md px-4 py-1 text-xs font-black uppercase tracking-widest text-white shadow-[0_0_20px_rgba(244,63,94,0.7)] shrink-0">
                                   <Radio className="h-3.5 w-3.5 animate-pulse" />
                                   EN JUEGO
                                 </span>
@@ -682,10 +795,8 @@ function TorneoTvCanchasContent() {
                           {/* HEADER DEL PARTIDO SI NO HAY FOTO */}
                           {!esUrlDeFotoSegura(partidoEnJuego.fotoUrl) && (
                             <div className="flex items-center justify-between gap-2 mb-4">
-                              <span className="truncate text-xs font-black uppercase tracking-wider text-cyan-200">
-                                {partidoEnJuego.torneoNombre}
-                              </span>
-                              <span className="flex items-center gap-1.5 rounded-full bg-rose-500/90 px-3.5 py-1 text-xs font-black uppercase tracking-widest text-white shadow-[0_0_15px_rgba(244,63,94,0.5)]">
+                              {renderPartidoHeaderLeft(partidoEnJuego, false)}
+                              <span className="flex items-center gap-1.5 rounded-full bg-rose-500/90 px-3.5 py-1 text-xs font-black uppercase tracking-widest text-white shadow-[0_0_15px_rgba(244,63,94,0.5)] shrink-0">
                                 <Radio className="h-3.5 w-3.5 animate-pulse" />
                                 EN JUEGO
                               </span>
@@ -753,10 +864,8 @@ function TorneoTvCanchasContent() {
                                     />
                                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30 pointer-events-none" />
                                     <div className="absolute top-4 left-4 right-4 flex items-center justify-between gap-2 z-10">
-                                      <span className="rounded-full bg-black/70 backdrop-blur-md px-3.5 py-1 text-xs font-black uppercase tracking-wider text-cyan-300 border border-white/10 shadow-lg">
-                                        {proximo.torneoNombre}
-                                      </span>
-                                      <span className="rounded-full bg-cyan-400/90 backdrop-blur-md px-4 py-1 text-xs font-black uppercase tracking-widest text-slate-950 font-bold shadow-lg">
+                                      {renderPartidoHeaderLeft(proximo, true)}
+                                      <span className="rounded-full bg-cyan-400/90 backdrop-blur-md px-4 py-1 text-xs font-black uppercase tracking-widest text-slate-950 font-bold shadow-lg shrink-0">
                                         PRÓXIMO ENTRAR
                                       </span>
                                     </div>
@@ -764,10 +873,8 @@ function TorneoTvCanchasContent() {
                                 )}
                                 {!esUrlDeFotoSegura(proximo.fotoUrl) && (
                                   <div className="flex items-center justify-between gap-2 mb-4">
-                                    <span className="truncate text-xs font-black uppercase tracking-wider text-cyan-200">
-                                      {proximo.torneoNombre}
-                                    </span>
-                                    <span className="rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 px-3 py-1 text-xs font-black uppercase tracking-widest">
+                                    {renderPartidoHeaderLeft(proximo, false)}
+                                    <span className="rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 px-3 py-1 text-xs font-black uppercase tracking-widest shrink-0">
                                       PRÓXIMO PARTIDO
                                     </span>
                                   </div>

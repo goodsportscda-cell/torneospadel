@@ -18,6 +18,16 @@ import { uploadPartidoPhoto, persistPartidoPhoto } from "@/lib/partidoPhotoUploa
 import { extractFotoFromNotas, extractFotoPositionFromNotas, updateFotoPositionInNotas, type FotoPosition } from "@/logic/torneoStandings";
 import { CompartirPartidosDelDiaDialog, type PartidoPlacaDia } from "@/components/canchas/CompartirPartidosDelDiaDialog";
 import { COMPLEX_COURT_IDS, getResponsiveCourtGridClass, normalizeActiveCourtIds } from "@/lib/activeCourts";
+import { MASTER_RONDA_LABELS, getNextMasterMatchTarget } from "@/lib/master2026";
+import {
+  fetchClubMasterCategories,
+  fetchMasterEditionData,
+  formatTeamDisplayName,
+  getOrCreateMasterEdition,
+  saveMatchScoreAndAdvance,
+  updateMatchPhoto,
+  type MasterMatchDB,
+} from "@/lib/masterService";
 
 type Torneo = { id: string; nombre: string; tipo?: string; estado?: string; modalidad?: string; canchas_count?: number; canchas_asignadas?: number[]; notas?: string | null };
 type Inscripcion = { id: string; jugador1_id: string; jugador2_id: string };
@@ -48,7 +58,7 @@ async function cargarTodasLasFilas<T>(
 
 type Partido = {
   id: string;
-  origen: "zona" | "llave" | "individual";
+  origen: "zona" | "llave" | "individual" | "master";
   faseNombre: string;
   pareja_local_id: string | null;
   pareja_visitante_id: string | null;
@@ -64,6 +74,8 @@ type Partido = {
   foto_url?: string | null;
   foto_position?: FotoPosition | null;
   partido_individual_raw?: any;
+  master_raw?: MasterMatchDB;
+  master_edition_id?: string;
 };
 
 const partidoFinalizado = (partido: Partido) =>
@@ -249,11 +261,11 @@ export default function CanchasEnVivo() {
       setTorneos((prev) => prev.map((t) => (idsPromover.includes(t.id) ? { ...t, estado: "en_curso" } : t)));
     }
 
-    if (torneoId === "todos") {
+    if (torneoId === "todos" || torneoId === "master_2026") {
       const torneoIdsEnCurso = torneos
         .filter((torneo) => torneo.estado === "en_curso" || torneosConPartidoEnJuegoIds.has(torneo.id))
         .map((torneo) => torneo.id);
-      if (torneoIdsEnCurso.length === 0) {
+      if (torneoIdsEnCurso.length === 0 && !clubActivo?.slug && torneoId === "todos") {
         toast.error("No hay torneos en curso para proyectar juntos");
         return;
       }
@@ -280,23 +292,28 @@ export default function CanchasEnVivo() {
     if (!torneoId) return;
     setLoading(true);
     try {
-      const torneoIds = torneoId === "todos" ? torneos.map(t => t.id) : [torneoId];
-      if (torneoIds.length === 0) {
-        setPartidos([]);
-        setLoading(false);
-        return;
+      const esSoloMaster = torneoId === "master_2026";
+      const torneoIds = esSoloMaster ? [] : torneoId === "todos" ? torneos.map(t => t.id) : [torneoId];
+
+      let ins: Inscripcion[] = [];
+      let zs: any[] = [];
+      let lls: any[] = [];
+      let pInd: any[] = [];
+
+      if (torneoIds.length > 0) {
+        ins = (await cargarTodasLasFilas((desde, hasta) =>
+          supabase.from("inscripciones").select("id, jugador1_id, jugador2_id").in("torneo_id", torneoIds).eq("estado", "confirmada").order("id").range(desde, hasta)
+        )) as Inscripcion[];
+        const [zRes, lRes, pIndRes] = await Promise.all([
+          cargarTodasLasFilas((desde, hasta) => supabase.from("zonas").select("id, nombre, torneo_id").in("torneo_id", torneoIds).order("id").range(desde, hasta)),
+          cargarTodasLasFilas((desde, hasta) => supabase.from("llaves").select("id, tamanio_cuadro, torneo_id").in("torneo_id", torneoIds).order("id").range(desde, hasta)),
+          cargarTodasLasFilas((desde, hasta) => supabase.from("partidos_individuales").select("*").in("torneo_id", torneoIds).order("fecha", { ascending: false }).order("id").range(desde, hasta)),
+        ]);
+        zs = zRes;
+        lls = lRes;
+        pInd = pIndRes;
       }
-
-      const ins = await cargarTodasLasFilas((desde, hasta) =>
-        supabase.from("inscripciones").select("id, jugador1_id, jugador2_id").in("torneo_id", torneoIds).eq("estado", "confirmada").order("id").range(desde, hasta)
-      );
-      setInscripciones(ins as Inscripcion[]);
-
-      const [zs, lls, pInd] = await Promise.all([
-        cargarTodasLasFilas((desde, hasta) => supabase.from("zonas").select("id, nombre, torneo_id").in("torneo_id", torneoIds).order("id").range(desde, hasta)),
-        cargarTodasLasFilas((desde, hasta) => supabase.from("llaves").select("id, tamanio_cuadro, torneo_id").in("torneo_id", torneoIds).order("id").range(desde, hasta)),
-        cargarTodasLasFilas((desde, hasta) => supabase.from("partidos_individuales").select("*").in("torneo_id", torneoIds).order("fecha", { ascending: false }).order("id").range(desde, hasta)),
-      ]);
+      setInscripciones(ins);
 
       const jugadorIds = [...new Set([
         ...ins.flatMap((inscripcion) => [inscripcion.jugador1_id, inscripcion.jugador2_id]),
@@ -425,6 +442,48 @@ export default function CanchasEnVivo() {
         }));
       }
 
+      // 4. Partidos del Torneo Master 2026
+      if (clubId && (torneoId === "todos" || torneoId === "master_2026")) {
+        try {
+          const [masterCats, masterEd] = await Promise.all([
+            fetchClubMasterCategories(clubId),
+            getOrCreateMasterEdition(clubId, 2026, false),
+          ]);
+          if (masterEd) {
+            const masterData = await fetchMasterEditionData(masterEd.id, clubId);
+            const catMap = new Map(masterCats.map((c) => [c.categoria_id, c.spec.label]));
+            const teamMap = new Map(masterData.teams.map((t) => [t.id, t]));
+            partsArr = partsArr.concat(
+              masterData.matches.map((m) => {
+                const catLabel = catMap.get(m.categoria_id) ?? "Master";
+                const localTeam = m.team_local_id ? teamMap.get(m.team_local_id) : undefined;
+                const visitTeam = m.team_visitante_id ? teamMap.get(m.team_visitante_id) : undefined;
+                return {
+                  id: m.id,
+                  origen: "master" as const,
+                  faseNombre: `MASTER · ${catLabel} · ${MASTER_RONDA_LABELS[m.ronda]}`,
+                  pareja_local_id: m.team_local_id,
+                  pareja_visitante_id: m.team_visitante_id,
+                  pareja_local_label: localTeam ? formatTeamDisplayName(localTeam) : m.ref_local || "Por definir",
+                  pareja_visitante_label: visitTeam ? formatTeamDisplayName(visitTeam) : m.ref_visitante || "Por definir",
+                  estado: m.estado === "en_curso" ? "en_juego" : m.estado,
+                  cancha: m.cancha ? String(m.cancha) : null,
+                  fecha_hora: m.dia && m.hora ? `${m.dia}T${m.hora}:00` : null,
+                  hora_display: m.hora ? `${m.hora} hs` : null,
+                  ganador_id: m.ganador_team_id,
+                  torneo_id: "master_2026",
+                  foto_url: m.photo_url ?? null,
+                  master_raw: m,
+                  master_edition_id: masterEd.id,
+                };
+              })
+            );
+          }
+        } catch (masterErr) {
+          console.warn("No se pudieron cargar partidos del Master 2026 en Canchas en Vivo:", masterErr);
+        }
+      }
+
       const torneosCerradosIds = new Set(
         torneos
           .filter((torneo) => torneo.estado === "finalizado" || torneo.estado === "cancelado")
@@ -452,7 +511,7 @@ export default function CanchasEnVivo() {
 
   const parejaLabel = (pIdOrInsId: string | null, partido?: Partido): string => {
     if (!pIdOrInsId) return "Por definir";
-    if (partido?.origen === "individual") {
+    if (partido?.origen === "individual" || partido?.origen === "master") {
       if (pIdOrInsId === partido.pareja_local_id) return partido.pareja_local_label || "Pareja 1";
       if (pIdOrInsId === partido.pareja_visitante_id) return partido.pareja_visitante_label || "Pareja 2";
     }
@@ -515,7 +574,14 @@ export default function CanchasEnVivo() {
 
     const toastId = toast.loading("Asignando...");
     try {
-      if (p.origen === "individual") {
+      if (p.origen === "master") {
+        const canchaNum = parseInt(cancha.match(/\d+/)?.[0] || "0", 10) || null;
+        const { error } = await (supabase as any)
+          .from("master_matches")
+          .update({ cancha: canchaNum, estado: "en_curso" })
+          .eq("id", p.id);
+        if (error) throw error;
+      } else if (p.origen === "individual") {
         const { error } = await supabase
           .from("partidos_individuales")
           .update({ cancha: `Cancha ${cancha}`, estado: "en_juego" })
@@ -526,7 +592,7 @@ export default function CanchasEnVivo() {
         const { error } = await supabase.from(tabla).update({ cancha: cancha, estado: "en_juego" }).eq("id", p.id);
         if (error) throw error;
       }
-      if (p.torneo_id) {
+      if (p.torneo_id && p.torneo_id !== "master_2026") {
         const tActual = torneos.find((t) => t.id === p.torneo_id);
         if (tActual && tActual.estado !== "en_curso" && tActual.estado !== "finalizado") {
           await supabase.from("torneos").update({ estado: "en_curso" }).eq("id", p.torneo_id);
@@ -543,7 +609,16 @@ export default function CanchasEnVivo() {
 
   const abrirCargarResultado = (p: Partido) => {
     setPartidoCargar(p);
-    setSets([{ local: "", visitante: "" }, { local: "", visitante: "" }, { local: "", visitante: "" }]);
+    if (p.origen === "master" && p.master_raw) {
+      const m = p.master_raw;
+      setSets([
+        { local: m.set1_local !== null ? String(m.set1_local) : "", visitante: m.set1_visitante !== null ? String(m.set1_visitante) : "" },
+        { local: m.set2_local !== null ? String(m.set2_local) : "", visitante: m.set2_visitante !== null ? String(m.set2_visitante) : "" },
+        { local: m.set3_local !== null ? String(m.set3_local) : "", visitante: m.set3_visitante !== null ? String(m.set3_visitante) : "" },
+      ]);
+    } else {
+      setSets([{ local: "", visitante: "" }, { local: "", visitante: "" }, { local: "", visitante: "" }]);
+    }
     setGanadorSeleccionado(null);
     setFotoCanchaEnVivo(p.foto_url || p.partido_individual_raw?.foto_url || "");
     const position = p.foto_position || { x: 50, y: 15 };
@@ -596,7 +671,22 @@ export default function CanchasEnVivo() {
     const toastId = toast.loading("Guardando resultado parcial...");
 
     try {
-      if (partidoCargar.origen === "individual") {
+      if (partidoCargar.origen === "master") {
+        const parseOpt = (v: string) => (v.trim() === "" ? null : parseInt(v, 10));
+        await (supabase as any)
+          .from("master_matches")
+          .update({
+            set1_local: parseOpt(sets[0].local),
+            set1_visitante: parseOpt(sets[0].visitante),
+            set2_local: parseOpt(sets[1].local),
+            set2_visitante: parseOpt(sets[1].visitante),
+            set3_local: parseOpt(sets[2].local),
+            set3_visitante: parseOpt(sets[2].visitante),
+            estado: "en_curso",
+            ganador_team_id: null,
+          })
+          .eq("id", partidoCargar.id);
+      } else if (partidoCargar.origen === "individual") {
         await supabase
           .from("sets_partido_individual")
           .delete()
@@ -644,10 +734,14 @@ export default function CanchasEnVivo() {
       }
 
       if (fotoCanchaEnVivo) {
-        const tId = partidoCargar.torneo_id || (torneoId !== "todos" ? torneoId : "");
-        if (tId) {
-          const { data: tData } = await supabase.from("torneos").select("notas").eq("id", tId).single();
-          await persistPartidoPhoto(tId, partidoCargar.id, fotoCanchaEnVivo, tData?.notas);
+        if (partidoCargar.origen === "master") {
+          await updateMatchPhoto(partidoCargar.id, fotoCanchaEnVivo);
+        } else {
+          const tId = partidoCargar.torneo_id || (torneoId !== "todos" ? torneoId : "");
+          if (tId) {
+            const { data: tData } = await supabase.from("torneos").select("notas").eq("id", tId).single();
+            await persistPartidoPhoto(tId, partidoCargar.id, fotoCanchaEnVivo, tData?.notas);
+          }
         }
       }
 
@@ -665,7 +759,57 @@ export default function CanchasEnVivo() {
     const toastId = toast.loading("Guardando...");
 
     try {
-      if (partidoCargar.origen === "individual") {
+      if (partidoCargar.origen === "master") {
+        const parseOpt = (v: string) => (v.trim() === "" ? null : parseInt(v, 10));
+        const scorePayload = {
+          set1_local: parseOpt(sets[0].local),
+          set1_visitante: parseOpt(sets[0].visitante),
+          set2_local: parseOpt(sets[1].local),
+          set2_visitante: parseOpt(sets[1].visitante),
+          set3_local: parseOpt(sets[2].local),
+          set3_visitante: parseOpt(sets[2].visitante),
+        };
+        const rawMatch = partidoCargar.master_raw;
+        if (!rawMatch) {
+          throw new Error("No se encontraron los datos del partido del Master");
+        }
+        const { data: catMatches, error: catErr } = await (supabase as any)
+          .from("master_matches")
+          .select("*")
+          .eq("edition_id", rawMatch.edition_id)
+          .eq("categoria", rawMatch.categoria);
+        if (catErr) throw catErr;
+        const allCatMatches = catMatches || [];
+
+        await saveMatchScoreAndAdvance({
+          match: rawMatch,
+          allCategoryMatches: allCatMatches,
+          score: scorePayload,
+        });
+
+        // Asegurar ganador manual si se seleccionó explícitamente o no se resolvió por sets
+        if (ganadorFinal) {
+          await (supabase as any)
+            .from("master_matches")
+            .update({
+              ...scorePayload,
+              estado: "finalizado",
+              ganador_team_id: ganadorFinal,
+            })
+            .eq("id", partidoCargar.id);
+
+          const target = getNextMasterMatchTarget(rawMatch.numero_partido);
+          if (target) {
+            const nextMatch = allCatMatches.find((m: any) => m.numero_partido === target.nextNumero);
+            if (nextMatch) {
+              await (supabase as any)
+                .from("master_matches")
+                .update({ [target.slot]: ganadorFinal })
+                .eq("id", nextMatch.id);
+            }
+          }
+        }
+      } else if (partidoCargar.origen === "individual") {
         await supabase
           .from("sets_partido_individual")
           .delete()
@@ -729,10 +873,14 @@ export default function CanchasEnVivo() {
       }
 
       if (fotoCanchaEnVivo) {
-        const tId = partidoCargar.torneo_id || (torneoId !== "todos" ? torneoId : "");
-        if (tId) {
-          const { data: tData } = await supabase.from("torneos").select("notas").eq("id", tId).single();
-          await persistPartidoPhoto(tId, partidoCargar.id, fotoCanchaEnVivo, tData?.notas);
+        if (partidoCargar.origen === "master") {
+          await updateMatchPhoto(partidoCargar.id, fotoCanchaEnVivo);
+        } else {
+          const tId = partidoCargar.torneo_id || (torneoId !== "todos" ? torneoId : "");
+          if (tId) {
+            const { data: tData } = await supabase.from("torneos").select("notas").eq("id", tId).single();
+            await persistPartidoPhoto(tId, partidoCargar.id, fotoCanchaEnVivo, tData?.notas);
+          }
         }
       }
 
@@ -746,7 +894,12 @@ export default function CanchasEnVivo() {
 
   const liberarCancha = async (p: Partido) => {
     try {
-      if (p.origen === "individual") {
+      if (p.origen === "master") {
+        await (supabase as any)
+          .from("master_matches")
+          .update({ cancha: null, estado: "programado" })
+          .eq("id", p.id);
+      } else if (p.origen === "individual") {
         await supabase
           .from("partidos_individuales")
           .update({ cancha: null, estado: "pendiente" })
@@ -878,6 +1031,7 @@ export default function CanchasEnVivo() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="todos">Todos los torneos</SelectItem>
+              <SelectItem value="master_2026">🏆 Good Padel Master 2026</SelectItem>
               {torneos.map((t) => (
                 <SelectItem key={t.id} value={t.id}>{t.nombre}</SelectItem>
               ))}
@@ -1223,6 +1377,13 @@ export default function CanchasEnVivo() {
                         if (!file || !tId) return;
                         try {
                           setIsUploadingFotoCancha(true);
+                          if (partidoCargar.origen === "master" && partidoCargar.master_edition_id) {
+                            const url = await uploadPartidoPhoto(file, `master_${partidoCargar.master_edition_id}`, partidoCargar.id);
+                            await updateMatchPhoto(partidoCargar.id, url);
+                            setFotoCanchaEnVivo(url);
+                            toast.success("Foto del Master guardada para la pantalla TV");
+                            return;
+                          }
                           const url = await uploadPartidoPhoto(file, tId, partidoCargar.id);
                           const { data: tournament, error: tournamentError } = await supabase
                             .from("torneos")
