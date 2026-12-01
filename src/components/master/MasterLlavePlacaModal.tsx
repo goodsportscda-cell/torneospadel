@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toPng } from "html-to-image";
 import { toast } from "sonner";
 import { Download, Image as ImageIcon, Loader2, Trophy } from "lucide-react";
@@ -275,14 +275,82 @@ function PlacaMatchCard({
   );
 }
 
+function useTransparentMasterLogo(src: string) {
+  const [cleanSrc, setCleanSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          if (!cancelled) setCleanSrc(src);
+          return;
+        }
+        ctx.drawImage(img, 0, 0);
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const data = imageData.data;
+
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+
+          if (r < 60 && g < 60 && b < 60) {
+            const maxC = Math.max(r, g, b);
+            const redExcess = r - Math.max(g, b);
+
+            if (redExcess > 18) {
+              // Borde suavizado de letras rojas sobre fondo oscuro
+              data[i + 3] = Math.min(255, Math.round((redExcess / 45) * 255));
+            } else if (maxC <= 42) {
+              // Fondo oscuro/gris neutro (#1e1e1e) -> 100% transparente
+              data[i + 3] = 0;
+            } else {
+              // Suavizado progresivo en bordes blancos/grises (43..59)
+              data[i + 3] = Math.round(((maxC - 42) / (60 - 42)) * 255);
+            }
+          }
+        }
+
+        ctx.putImageData(imageData, 0, 0);
+        const dataUrl = canvas.toDataURL("image/png");
+        if (!cancelled) setCleanSrc(dataUrl);
+      } catch {
+        if (!cancelled) setCleanSrc(src);
+      }
+    };
+    img.onerror = () => {
+      if (!cancelled) setFailed(true);
+    };
+    img.src = src;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [src]);
+
+  return { cleanSrc, failed };
+}
+
 function PosterCanvas({
   categoriaLabel,
   matches,
   teams,
   clubNombre,
   clubLogoUrl,
-}: Omit<Props, "open" | "onOpenChange">) {
-  const [masterLogoFailed, setMasterLogoFailed] = useState(false);
+  cleanMasterLogo,
+  masterLogoFailed,
+}: Omit<Props, "open" | "onOpenChange"> & {
+  cleanMasterLogo: string | null;
+  masterLogoFailed: boolean;
+}) {
   const teamMap = new Map(teams.map((t) => [t.id, t]));
   const byNum = new Map(matches.map((m) => [m.numero_partido, m]));
 
@@ -337,23 +405,23 @@ function PosterCanvas({
           />
         </div>
 
-        {/* Centro superior: LOGO OFICIAL DEL MASTER (~340px con mix-blend-mode: lighten + fallback tipográfico) */}
-        <div className="flex items-center justify-center my-1">
+        {/* Centro superior: LOGO OFICIAL DEL MASTER (~340px con fondo limpio transparente + fallback tipográfico) */}
+        <div className="flex items-center justify-center">
           {masterLogoFailed ? (
             <MasterLogoFallback />
-          ) : (
+          ) : cleanMasterLogo ? (
             <img
-              src="/assets/logo-master.png"
+              src={cleanMasterLogo}
               alt="Good Padel Master 2026"
               crossOrigin="anonymous"
-              onError={() => setMasterLogoFailed(true)}
               style={{
                 width: 340,
                 height: "auto",
-                mixBlendMode: "lighten",
               }}
               className="object-contain"
             />
+          ) : (
+            <div style={{ width: 340, height: 220 }} />
           )}
         </div>
 
@@ -488,6 +556,9 @@ export function MasterLlavePlacaModal({
 }: Props) {
   const captureRef = useRef<HTMLDivElement>(null);
   const [downloading, setDownloading] = useState(false);
+  const { cleanSrc: cleanMasterLogo, failed: masterLogoFailed } = useTransparentMasterLogo(
+    "/assets/logo-master.png"
+  );
 
   const handleDownload = async () => {
     if (!captureRef.current) return;
@@ -557,6 +628,8 @@ export function MasterLlavePlacaModal({
                 teams={teams}
                 clubNombre={clubNombre}
                 clubLogoUrl={clubLogoUrl}
+                cleanMasterLogo={cleanMasterLogo}
+                masterLogoFailed={masterLogoFailed}
               />
             </div>
           </div>
@@ -580,6 +653,8 @@ export function MasterLlavePlacaModal({
               teams={teams}
               clubNombre={clubNombre}
               clubLogoUrl={clubLogoUrl}
+              cleanMasterLogo={cleanMasterLogo}
+              masterLogoFailed={masterLogoFailed}
             />
           </div>
         </div>
