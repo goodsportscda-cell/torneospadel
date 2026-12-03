@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { MASTER_CANCHAS, MASTER_DIAS, MASTER_RONDA_LABELS } from "@/lib/master2026";
-import { formatTeamDisplayName, type MasterMatchDB, type MasterTeamDB } from "@/lib/masterService";
+import { decodeMasterPhotoUrl, formatTeamDisplayName, type MasterMatchDB, type MasterTeamDB } from "@/lib/masterService";
 
 type SchedulePatch = { dia?: string | null; hora?: string | null; cancha?: number | null };
 
@@ -64,6 +64,7 @@ function BracketMatchCard({
   editable,
   onSelect,
   onScheduleChange,
+  onViewPhoto,
   hasConflict,
   title,
 }: {
@@ -391,38 +392,44 @@ export function MasterBracketView({
               Foto del Partido · {photoModal?.title}
             </DialogTitle>
           </DialogHeader>
-          {photoModal?.match.photo_url && (
-            <div className="space-y-3">
-              <div className="text-xs text-muted-foreground font-medium">
-                {formatTeamDisplayName(
-                  photoModal.match.team_local_id ? teamMap.get(photoModal.match.team_local_id) : undefined
-                )}{" "}
-                vs{" "}
-                {formatTeamDisplayName(
-                  photoModal.match.team_visitante_id ? teamMap.get(photoModal.match.team_visitante_id) : undefined
-                )}
+          {(() => {
+            const decodedModalPhoto = photoModal?.match.photo_url
+              ? decodeMasterPhotoUrl(photoModal.match.photo_url).url
+              : null;
+            if (!decodedModalPhoto) return null;
+            return (
+              <div className="space-y-3">
+                <div className="text-xs text-muted-foreground font-medium">
+                  {formatTeamDisplayName(
+                    photoModal?.match.team_local_id ? teamMap.get(photoModal.match.team_local_id) : undefined
+                  )}{" "}
+                  vs{" "}
+                  {formatTeamDisplayName(
+                    photoModal?.match.team_visitante_id ? teamMap.get(photoModal.match.team_visitante_id) : undefined
+                  )}
+                </div>
+                <div className="overflow-hidden rounded-xl border bg-black/5">
+                  <img
+                    src={decodedModalPhoto}
+                    alt={`Foto ${photoModal?.title}`}
+                    className="max-h-[70vh] w-full object-contain"
+                  />
+                </div>
+                <div className="flex justify-end">
+                  <Button variant="outline" size="sm" asChild className="gap-1.5">
+                    <a
+                      href={decodedModalPhoto}
+                      download={`master-2026-partido-${photoModal?.match.numero_partido}.jpg`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Descargar Foto
+                    </a>
+                  </Button>
+                </div>
               </div>
-              <div className="overflow-hidden rounded-xl border bg-black/5">
-                <img
-                  src={photoModal.match.photo_url}
-                  alt={`Foto ${photoModal.title}`}
-                  className="max-h-[70vh] w-full object-contain"
-                />
-              </div>
-              <div className="flex justify-end">
-                <Button variant="outline" size="sm" asChild className="gap-1.5">
-                  <a
-                    href={photoModal.match.photo_url}
-                    download={`master-2026-partido-${photoModal.match.numero_partido}.jpg`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <Download className="h-3.5 w-3.5" /> Descargar Foto
-                  </a>
-                </Button>
-              </div>
-            </div>
-          )}
+            );
+          })()}
         </DialogContent>
       </Dialog>
     </div>
