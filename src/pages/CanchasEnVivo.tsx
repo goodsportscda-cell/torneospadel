@@ -783,7 +783,12 @@ export default function CanchasEnVivo() {
 
     try {
       if (partidoCargar.origen === "master") {
-        const parseOpt = (v: string) => (v.trim() === "" ? null : parseInt(v, 10));
+        const parseOpt = (v: string) => {
+          const trimmed = v.trim();
+          if (trimmed === "") return null;
+          const n = parseInt(trimmed, 10);
+          return Number.isNaN(n) ? null : n;
+        };
         const scorePayload = {
           set1_local: parseOpt(sets[0].local),
           set1_visitante: parseOpt(sets[0].visitante),
@@ -800,7 +805,7 @@ export default function CanchasEnVivo() {
           .from("master_matches")
           .select("*")
           .eq("edition_id", rawMatch.edition_id)
-          .eq("categoria", rawMatch.categoria);
+          .eq("categoria_id", rawMatch.categoria_id);
         if (catErr) throw catErr;
         const allCatMatches = catMatches || [];
 
@@ -1470,7 +1475,15 @@ export default function CanchasEnVivo() {
                 <Button variant="outline" disabled={!tieneSetCargado} onClick={guardarResultadoParcial} className="flex-1 text-xs">
                   Guardar Parcial
                 </Button>
-                <Button disabled={!tieneSetCargado || !(ganadorSeleccionado || ganadorSegunSets)} onClick={guardarResultado} className="flex-1 text-xs bg-primary text-primary-foreground">
+                <Button
+                  disabled={
+                    partidoCargar?.origen === "master"
+                      ? !(ganadorSeleccionado || ganadorSegunSets)
+                      : !tieneSetCargado || !(ganadorSeleccionado || ganadorSegunSets)
+                  }
+                  onClick={guardarResultado}
+                  className="flex-1 text-xs bg-primary text-primary-foreground"
+                >
                   Finalizar Partido
                 </Button>
               </DialogFooter>

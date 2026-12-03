@@ -11,7 +11,7 @@ import type { PadelState } from "@/logic/padelLogic";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { isCourtActive, normalizeActiveCourtIds } from "@/lib/activeCourts";
 import { MASTER_RONDA_LABELS } from "@/lib/master2026";
-import { decodeMasterPhotoUrl, fetchMasterEditionData, formatTeamDisplayName, getOrCreateMasterEdition } from "@/lib/masterService";
+import { decodeMasterPhotoUrl, fetchClubMasterCategories, fetchMasterEditionData, formatTeamDisplayName, getOrCreateMasterEdition } from "@/lib/masterService";
 
 type PartidoTv = {
   id: string;
@@ -242,9 +242,14 @@ function TorneoTvCanchasContent() {
           try {
             const edition = await getOrCreateMasterEdition(tenant.club.id, 2026, false);
             if (edition) {
-              const { teams, matches } = await fetchMasterEditionData(edition.id, tenant.club.id);
+              const [{ teams, matches }, masterCats] = await Promise.all([
+                fetchMasterEditionData(edition.id, tenant.club.id),
+                fetchClubMasterCategories(tenant.club.id),
+              ]);
+              const catMap = new Map(masterCats.map((c) => [c.id, c.nombre]));
               const teamMap = new Map(teams.map((t) => [t.id, t]));
               for (const m of matches) {
+                const catLabel = catMap.get(m.categoria_id) ?? "Master";
                 if (m.cancha && Number.isFinite(Number(m.cancha))) {
                   masterCourtIds.push(Number(m.cancha));
                 }
@@ -265,7 +270,7 @@ function TorneoTvCanchasContent() {
                   id: m.id,
                   torneoId: "master_2026",
                   torneoTipo: "master_2026",
-                  torneoNombre: `Master 2026 • ${m.categoria}`,
+                  torneoNombre: `Master 2026 • ${catLabel}`,
                   cancha: m.cancha ? `Cancha ${m.cancha}` : null,
                   estado: estadoUi,
                   fechaHora,
@@ -276,7 +281,7 @@ function TorneoTvCanchasContent() {
                   sets: setsList,
                   marcadorEnVivo: null,
                   esMaster: true,
-                  masterCategoria: m.categoria,
+                  masterCategoria: catLabel,
                   masterInstancia: MASTER_RONDA_LABELS[m.ronda] || m.ronda,
                 });
               }
