@@ -11,7 +11,7 @@ import type { PadelState } from "@/logic/padelLogic";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { isCourtActive, normalizeActiveCourtIds } from "@/lib/activeCourts";
 import { MASTER_RONDA_LABELS } from "@/lib/master2026";
-import { fetchMasterEditionData, formatTeamDisplayName, getOrCreateMasterEdition } from "@/lib/masterService";
+import { decodeMasterPhotoUrl, fetchMasterEditionData, formatTeamDisplayName, getOrCreateMasterEdition } from "@/lib/masterService";
 
 type PartidoTv = {
   id: string;
@@ -260,6 +260,7 @@ function TorneoTvCanchasContent() {
                   setsList.push({ numero_set: 3, games_local: m.set3_local, games_visitante: m.set3_visitante });
                 }
                 const fechaHora = m.dia && m.hora ? `${m.dia}T${m.hora}` : m.dia || null;
+                const decodedPhoto = decodeMasterPhotoUrl(m.photo_url);
                 masterFilas.push({
                   id: m.id,
                   torneoId: "master_2026",
@@ -270,8 +271,8 @@ function TorneoTvCanchasContent() {
                   fechaHora,
                   local: formatTeamDisplayName(m.team_local_id ? teamMap.get(m.team_local_id) : null),
                   visitante: formatTeamDisplayName(m.team_visitante_id ? teamMap.get(m.team_visitante_id) : null),
-                  fotoUrl: m.photo_url || null,
-                  fotoPosition: { x: 50, y: 16 },
+                  fotoUrl: decodedPhoto.url,
+                  fotoPosition: decodedPhoto.position,
                   sets: setsList,
                   marcadorEnVivo: null,
                   esMaster: true,
@@ -616,8 +617,8 @@ function TorneoTvCanchasContent() {
                     type="button"
                     onClick={() => setPaginaCanchas(idx)}
                     className={`rounded-lg px-3 py-1 text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${isCurrent
-                        ? "bg-cyan-400 text-slate-950 shadow-[0_0_15px_rgba(34,211,238,0.45)]"
-                        : "text-white/55 hover:bg-white/10 hover:text-white"
+                      ? "bg-cyan-400 text-slate-950 shadow-[0_0_15px_rgba(34,211,238,0.45)]"
+                      : "text-white/55 hover:bg-white/10 hover:text-white"
                       }`}
                   >
                     Cancha {num}
@@ -643,8 +644,8 @@ function TorneoTvCanchasContent() {
             type="button"
             onClick={() => setModoDemo((prev) => !prev)}
             className={`flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-bold transition-all shadow-md ${modoDemo
-                ? "bg-amber-400 text-slate-950 ring-2 ring-amber-300 shadow-[0_0_15px_rgba(251,191,36,0.4)]"
-                : "border border-cyan-400/40 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/20"
+              ? "bg-amber-400 text-slate-950 ring-2 ring-amber-300 shadow-[0_0_15px_rgba(251,191,36,0.4)]"
+              : "border border-cyan-400/40 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/20"
               }`}
             title={modoDemo ? "Salir del modo previsualización" : "Activar previsualización con datos y fotos de prueba"}
           >
@@ -749,8 +750,8 @@ function TorneoTvCanchasContent() {
                   </h2>
                   <span
                     className={`rounded-full px-3.5 py-1 text-xs font-black uppercase tracking-wider ${partidoEnJuego
-                        ? "bg-rose-500/20 text-rose-200 border border-rose-500/30 shadow-[0_0_15px_rgba(244,63,94,0.3)]"
-                        : "bg-white/10 text-white/60"
+                      ? "bg-rose-500/20 text-rose-200 border border-rose-500/30 shadow-[0_0_15px_rgba(244,63,94,0.3)]"
+                      : "bg-white/10 text-white/60"
                       }`}
                   >
                     {partidoEnJuego ? "En juego" : otrosPartidos.length > 0 ? "Próximos partidos" : "Disponible"}
@@ -778,7 +779,7 @@ function TorneoTvCanchasContent() {
                                 loading="lazy"
                                 className="h-full w-full object-cover"
                                 style={{
-                                  objectPosition: `${partidoEnJuego.fotoPosition?.x ?? 50}% ${Math.min(partidoEnJuego.fotoPosition?.y ?? 15, 25)}%`,
+                                  objectPosition: `${partidoEnJuego.fotoPosition?.x ?? 50}% ${partidoEnJuego.fotoPosition?.y ?? 16}%`,
                                 }}
                               />
                               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30 pointer-events-none" />
@@ -859,7 +860,7 @@ function TorneoTvCanchasContent() {
                                       loading="lazy"
                                       className="h-full w-full object-cover"
                                       style={{
-                                        objectPosition: `${proximo.fotoPosition?.x ?? 50}% ${Math.min(proximo.fotoPosition?.y ?? 15, 25)}%`,
+                                        objectPosition: `${proximo.fotoPosition?.x ?? 50}% ${proximo.fotoPosition?.y ?? 16}%`,
                                       }}
                                     />
                                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30 pointer-events-none" />

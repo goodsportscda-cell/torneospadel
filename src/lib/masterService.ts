@@ -718,6 +718,46 @@ export async function saveMatchScoreAndAdvance(params: {
   }
 }
 
+export type MasterPhotoPosition = { x: number; y: number };
+
+const DEFAULT_MASTER_PHOTO_POSITION: MasterPhotoPosition = { x: 50, y: 16 };
+const MASTER_PHOTO_POS_RE = /#pos=(\d+),(\d+)$/;
+
+/**
+ * Strips any existing `#pos=x,y` suffix and optionally appends the framing position.
+ */
+export function encodeMasterPhotoUrl(
+  url: string | null | undefined,
+  position?: MasterPhotoPosition | null,
+): string | null {
+  const cleanUrl = (url || "").replace(MASTER_PHOTO_POS_RE, "").trim();
+  if (!cleanUrl) return null;
+  if (!position) return cleanUrl;
+  const x = Math.min(100, Math.max(0, Math.round(position.x)));
+  const y = Math.min(100, Math.max(0, Math.round(position.y)));
+  return `${cleanUrl}#pos=${x},${y}`;
+}
+
+/**
+ * Extracts the clean image URL and optional `#pos=x,y` framing from `master_matches.photo_url`.
+ */
+export function decodeMasterPhotoUrl(raw: string | null | undefined): {
+  url: string | null;
+  position: MasterPhotoPosition;
+} {
+  if (!raw) return { url: null, position: { ...DEFAULT_MASTER_PHOTO_POSITION } };
+  const match = raw.match(MASTER_PHOTO_POS_RE);
+  if (!match) return { url: raw, position: { ...DEFAULT_MASTER_PHOTO_POSITION } };
+  const cleanUrl = raw.slice(0, match.index).trim();
+  return {
+    url: cleanUrl || null,
+    position: {
+      x: Math.min(100, Math.max(0, Number(match[1]))),
+      y: Math.min(100, Math.max(0, Number(match[2]))),
+    },
+  };
+}
+
 export async function updateMatchPhoto(matchId: string, photoUrl: string | null) {
   const { error } = await (supabase as any)
     .from("master_matches")

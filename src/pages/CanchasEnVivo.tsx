@@ -20,6 +20,8 @@ import { CompartirPartidosDelDiaDialog, type PartidoPlacaDia } from "@/component
 import { COMPLEX_COURT_IDS, getResponsiveCourtGridClass, normalizeActiveCourtIds } from "@/lib/activeCourts";
 import { MASTER_RONDA_LABELS, getNextMasterMatchTarget } from "@/lib/master2026";
 import {
+  decodeMasterPhotoUrl,
+  encodeMasterPhotoUrl,
   fetchClubMasterCategories,
   fetchMasterEditionData,
   formatTeamDisplayName,
@@ -458,6 +460,7 @@ export default function CanchasEnVivo() {
                 const catLabel = catMap.get(m.categoria_id) ?? "Master";
                 const localTeam = m.team_local_id ? teamMap.get(m.team_local_id) : undefined;
                 const visitTeam = m.team_visitante_id ? teamMap.get(m.team_visitante_id) : undefined;
+                const decodedPhoto = decodeMasterPhotoUrl(m.photo_url);
                 return {
                   id: m.id,
                   origen: "master" as const,
@@ -472,7 +475,8 @@ export default function CanchasEnVivo() {
                   hora_display: m.hora ? `${m.hora} hs` : null,
                   ganador_id: m.ganador_team_id,
                   torneo_id: "master_2026",
-                  foto_url: m.photo_url ?? null,
+                  foto_url: decodedPhoto.url,
+                  foto_position: decodedPhoto.position,
                   master_raw: m,
                   master_edition_id: masterEd.id,
                 };
@@ -632,6 +636,25 @@ export default function CanchasEnVivo() {
     fotoPositionRef.current = nextPosition;
     setFotoPosition(nextPosition);
     if (!partidoCargar) return;
+    if (partidoCargar.origen === "master") {
+      const currentUrl = fotoCanchaEnVivo || partidoCargar.foto_url;
+      if (!currentUrl) return;
+      try {
+        const encoded = encodeMasterPhotoUrl(currentUrl, nextPosition);
+        await updateMatchPhoto(partidoCargar.id, encoded);
+        const cleanUrl = decodeMasterPhotoUrl(encoded).url;
+        setPartidoCargar((prev) => (prev ? { ...prev, foto_url: cleanUrl, foto_position: nextPosition } : prev));
+        setPartidos((prev) =>
+          prev.map((item) =>
+            item.id === partidoCargar.id ? { ...item, foto_url: cleanUrl, foto_position: nextPosition } : item,
+          ),
+        );
+        toast.success("Encuadre guardado para la pantalla TV");
+      } catch (err: any) {
+        toast.error("No se pudo guardar el encuadre: " + (err?.message || ""));
+      }
+      return;
+    }
     const tId = partidoCargar.torneo_id || (torneoId !== "todos" ? torneoId : "");
     if (!tId) return;
     try {
@@ -735,7 +758,7 @@ export default function CanchasEnVivo() {
 
       if (fotoCanchaEnVivo) {
         if (partidoCargar.origen === "master") {
-          await updateMatchPhoto(partidoCargar.id, fotoCanchaEnVivo);
+          await updateMatchPhoto(partidoCargar.id, encodeMasterPhotoUrl(fotoCanchaEnVivo, fotoPositionRef.current));
         } else {
           const tId = partidoCargar.torneo_id || (torneoId !== "todos" ? torneoId : "");
           if (tId) {
@@ -874,7 +897,7 @@ export default function CanchasEnVivo() {
 
       if (fotoCanchaEnVivo) {
         if (partidoCargar.origen === "master") {
-          await updateMatchPhoto(partidoCargar.id, fotoCanchaEnVivo);
+          await updateMatchPhoto(partidoCargar.id, encodeMasterPhotoUrl(fotoCanchaEnVivo, fotoPositionRef.current));
         } else {
           const tId = partidoCargar.torneo_id || (torneoId !== "todos" ? torneoId : "");
           if (tId) {
@@ -1379,7 +1402,7 @@ export default function CanchasEnVivo() {
                           setIsUploadingFotoCancha(true);
                           if (partidoCargar.origen === "master" && partidoCargar.master_edition_id) {
                             const url = await uploadPartidoPhoto(file, `master_${partidoCargar.master_edition_id}`, partidoCargar.id);
-                            await updateMatchPhoto(partidoCargar.id, url);
+                            await updateMatchPhoto(partidoCargar.id, encodeMasterPhotoUrl(url, fotoPositionRef.current));
                             setFotoCanchaEnVivo(url);
                             toast.success("Foto del Master guardada para la pantalla TV");
                             return;
