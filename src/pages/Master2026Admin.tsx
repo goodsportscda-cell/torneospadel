@@ -77,6 +77,7 @@ import {
 } from "@/lib/masterService";
 import { MasterBracketView } from "@/components/master/MasterBracketView";
 import { MasterLlavePlacaModal } from "@/components/master/MasterLlavePlacaModal";
+import { MasterFinalesPlacaModal } from "@/components/master/MasterFinalesPlacaModal";
 import { uploadPartidoPhoto } from "@/lib/partidoPhotoUpload";
 
 type Suma7Draft = {
@@ -131,6 +132,7 @@ export default function Master2026Admin() {
   const [s3V, setS3V] = useState("");
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [placaOpen, setPlacaOpen] = useState(false);
+  const [finalesPlacaOpen, setFinalesPlacaOpen] = useState(false);
 
   // Schedule filter
   const [diaFiltro, setDiaFiltro] = useState<string>("todos");
@@ -556,6 +558,10 @@ export default function Master2026Admin() {
 
   const teamById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
   const catById = useMemo(() => new Map(categories.map((c) => [c.categoria_id, c])), [categories]);
+  const categoryLabelById = useMemo(
+    () => new Map(categories.map((c) => [c.categoria_id, c.spec.label])),
+    [categories],
+  );
 
   const scheduleConflicts = useMemo(() => {
     const payload = matches.map((m) => {
@@ -1246,24 +1252,36 @@ export default function Master2026Admin() {
             </Card>
           )}
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant={diaFiltro === "todos" ? "default" : "outline"}
+                onClick={() => setDiaFiltro("todos")}
+              >
+                Todos los días
+              </Button>
+              {MASTER_DIAS.map((d) => (
+                <Button
+                  key={d.key}
+                  size="sm"
+                  variant={diaFiltro === d.key ? "default" : "outline"}
+                  onClick={() => setDiaFiltro(d.key)}
+                >
+                  {d.shortLabel}
+                </Button>
+              ))}
+            </div>
+
             <Button
               size="sm"
-              variant={diaFiltro === "todos" ? "default" : "outline"}
-              onClick={() => setDiaFiltro("todos")}
+              variant="outline"
+              onClick={() => setFinalesPlacaOpen(true)}
+              className="gap-1.5 font-bold border-red-500/40 hover:border-red-500 hover:bg-red-500/10"
             >
-              Todos los días
+              <ImageIcon className="h-3.5 w-3.5 text-red-600" />
+              Generar Placa Finales
             </Button>
-            {MASTER_DIAS.map((d) => (
-              <Button
-                key={d.key}
-                size="sm"
-                variant={diaFiltro === d.key ? "default" : "outline"}
-                onClick={() => setDiaFiltro(d.key)}
-              >
-                {d.shortLabel}
-              </Button>
-            ))}
           </div>
 
           <Card>
@@ -1390,6 +1408,17 @@ export default function Master2026Admin() {
           clubLogoUrl={clubActivo?.logo_url}
         />
       )}
+
+      {/* Modal: Placa Gráfica Finales del Domingo (1080x1920) */}
+      <MasterFinalesPlacaModal
+        open={finalesPlacaOpen}
+        onOpenChange={setFinalesPlacaOpen}
+        matches={matches}
+        teams={teams}
+        categoryLabelById={categoryLabelById}
+        clubNombre={clubActivo?.nombre || "GOODSPORTS"}
+        clubLogoUrl={clubActivo?.logo_url}
+      />
 
       {/* Dialog: Cargar Resultado Mejor de 3 Sets */}
       <Dialog open={Boolean(scoreMatch)} onOpenChange={(open) => !open && setScoreMatch(null)}>

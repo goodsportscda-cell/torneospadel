@@ -275,7 +275,7 @@ function PlacaMatchCard({
   );
 }
 
-function useTransparentMasterLogo(src: string) {
+export function useTransparentMasterLogo(src: string) {
   const [cleanSrc, setCleanSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
