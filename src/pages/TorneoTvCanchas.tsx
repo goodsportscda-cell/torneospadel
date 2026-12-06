@@ -250,7 +250,7 @@ function TorneoTvCanchasContent() {
               const teamMap = new Map(teams.map((t) => [t.id, t]));
               for (const m of matches) {
                 const catLabel = catMap.get(m.categoria_id) ?? "Master";
-                if (m.cancha && Number.isFinite(Number(m.cancha))) {
+                if (m.cancha && Number.isFinite(Number(m.cancha)) && m.estado !== "finalizado") {
                   masterCourtIds.push(Number(m.cancha));
                 }
                 const estadoUi = m.estado === "en_curso" ? "en_juego" : m.estado;
