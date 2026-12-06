@@ -78,6 +78,7 @@ import {
 import { MasterBracketView } from "@/components/master/MasterBracketView";
 import { MasterLlavePlacaModal } from "@/components/master/MasterLlavePlacaModal";
 import { MasterFinalesPlacaModal } from "@/components/master/MasterFinalesPlacaModal";
+import { CampeonPlacaModal, type PlayerFinalTitle } from "@/components/jugador/CampeonPlacaModal";
 import { uploadPartidoPhoto } from "@/lib/partidoPhotoUpload";
 
 type Suma7Draft = {
@@ -133,6 +134,7 @@ export default function Master2026Admin() {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [placaOpen, setPlacaOpen] = useState(false);
   const [finalesPlacaOpen, setFinalesPlacaOpen] = useState(false);
+  const [championPlacaTitle, setChampionPlacaTitle] = useState<PlayerFinalTitle | null>(null);
 
   // Schedule filter
   const [diaFiltro, setDiaFiltro] = useState<string>("todos");
@@ -1553,7 +1555,57 @@ export default function Master2026Admin() {
               </div>
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="gap-2 sm:gap-2">
+            {scoreMatch?.ronda === "final" && scoreMatch.ganador_team_id && (
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-1.5 font-bold border-amber-500/40 hover:bg-amber-500/10 mr-auto"
+                onClick={() => {
+                  const winnerTeam = teamById.get(scoreMatch.ganador_team_id!);
+                  const rivalId =
+                    scoreMatch.ganador_team_id === scoreMatch.team_local_id
+                      ? scoreMatch.team_visitante_id
+                      : scoreMatch.team_local_id;
+                  const rivalTeam = rivalId ? teamById.get(rivalId) : undefined;
+                  const catLabel = categoryLabelById.get(scoreMatch.categoria_id) || "Master";
+                  const winnerIsLocal = scoreMatch.ganador_team_id === scoreMatch.team_local_id;
+                  const sets = [
+                    scoreMatch.set1_local !== null && scoreMatch.set1_visitante !== null
+                      ? winnerIsLocal
+                        ? `${scoreMatch.set1_local}-${scoreMatch.set1_visitante}`
+                        : `${scoreMatch.set1_visitante}-${scoreMatch.set1_local}`
+                      : null,
+                    scoreMatch.set2_local !== null && scoreMatch.set2_visitante !== null
+                      ? winnerIsLocal
+                        ? `${scoreMatch.set2_local}-${scoreMatch.set2_visitante}`
+                        : `${scoreMatch.set2_visitante}-${scoreMatch.set2_local}`
+                      : null,
+                    scoreMatch.set3_local !== null && scoreMatch.set3_visitante !== null
+                      ? winnerIsLocal
+                        ? `${scoreMatch.set3_local}-${scoreMatch.set3_visitante}`
+                        : `${scoreMatch.set3_visitante}-${scoreMatch.set3_local}`
+                      : null,
+                  ].filter(Boolean);
+                  setChampionPlacaTitle({
+                    id: `admin-master-${scoreMatch.id}`,
+                    origen: "master",
+                    tituloRol: "CAMPEÓN",
+                    torneoNombre: edition?.nombre || "Good Padel Master 2026",
+                    categoriaLabel: catLabel,
+                    fechaLabel: "06/12/2026",
+                    parejaDestacada: formatTeamDisplayName(winnerTeam),
+                    parejaRival: rivalTeam ? formatTeamDisplayName(rivalTeam) : null,
+                    marcador: sets.length > 0 ? sets.join(" · ") : null,
+                    clubNombre: clubActivo?.nombre || "GOODSPORTS",
+                    clubLogoUrl: clubActivo?.logo_url,
+                  });
+                }}
+              >
+                <ImageIcon className="h-3.5 w-3.5 text-amber-500" />
+                Placa Campeón
+              </Button>
+            )}
             <Button variant="outline" onClick={() => setScoreMatch(null)}>
               Cancelar
             </Button>
@@ -1563,6 +1615,12 @@ export default function Master2026Admin() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <CampeonPlacaModal
+        open={Boolean(championPlacaTitle)}
+        onOpenChange={(open) => !open && setChampionPlacaTitle(null)}
+        titleItem={championPlacaTitle}
+      />
     </div>
   );
 }

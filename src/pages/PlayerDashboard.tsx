@@ -54,6 +54,7 @@ import { HeadToHead } from "@/components/jugador/HeadToHead";
 import { PlayerInscriptions } from "@/components/jugador/PlayerInscriptions";
 import { PlayerPerformanceChart } from "@/components/jugador/PlayerPerformanceChart";
 import { PlayerMatchHistory } from "@/components/jugador/PlayerMatchHistory";
+import { PlayerPalmaresSection } from "@/components/jugador/PlayerPalmaresSection";
 import { PlayerUpcomingMatches } from "@/components/jugador/PlayerUpcomingMatches";
 import { PlayerMasterProfileSection } from "@/components/master/PlayerMasterProfileSection";
 import LegalLinks from "@/components/LegalLinks";
@@ -101,7 +102,7 @@ type RankingEntry = {
 };
 
 export default function PlayerDashboard() {
-  const { user, signOut, isAdmin, isOperador, clubId, loading: authLoading } = useAuth();
+  const { user, signOut, isAdmin, isOperador, clubId, clubActivo, loading: authLoading } = useAuth();
   const [loading, setLoading] = useState(true);
   const [torneos, setTorneos] = useState<Torneo[]>([]);
   const [jugadorId, setJugadorId] = useState<string | null>(null);
@@ -882,6 +883,15 @@ export default function PlayerDashboard() {
             {/* Master Diciembre 2026 */}
             {jugadorId && resolvedClubId && (
               <PlayerMasterProfileSection clubId={resolvedClubId} jugadorId={jugadorId} />
+            )}
+
+            {/* Títulos y Palmarés */}
+            {jugadorId && (
+              <PlayerPalmaresSection
+                jugadorId={jugadorId}
+                clubNombre={clubActivo?.nombre}
+                clubLogoUrl={clubActivo?.logo_url}
+              />
             )}
 
             {/* Historial Completo de Partidos */}
