@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { PlayerStats } from "@/components/jugador/PlayerStats";
 import { PlayerMatchHistory } from "@/components/jugador/PlayerMatchHistory";
+import { PlayerPalmaresSection } from "@/components/jugador/PlayerPalmaresSection";
 import { stripPerfilTagsFromNotas } from "@/lib/perfilJugadorLink";
 import {
   calcularAscensosEncadenadosJugador,
@@ -782,8 +783,9 @@ export default function DetalleJugadorDialog({
           {/* TAB 4: PARTIDOS */}
           <TabsContent
             value="partidos"
-            className="flex-1 overflow-y-auto pr-1 mt-3 focus-visible:outline-none focus-visible:ring-0"
+            className="flex-1 overflow-y-auto pr-1 mt-3 space-y-4 focus-visible:outline-none focus-visible:ring-0"
           >
+            <PlayerPalmaresSection jugadorId={jugador.id} />
             <PlayerMatchHistory jugadorId={jugador.id} />
           </TabsContent>
         </Tabs>
