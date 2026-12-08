@@ -4,11 +4,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Loader2, Upload, Image as ImageIcon, Users, Settings, Save } from "lucide-react";
+import { Loader2, Upload, Image as ImageIcon, Users, Settings, Save, Archive } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StaffManager } from "@/components/configuracion/StaffManager";
 import ClubContactSettings from "@/components/configuracion/ClubContactSettings";
+import { SeasonTransitionManager } from "@/components/configuracion/SeasonTransitionManager";
 
 export default function Configuracion() {
   const { clubActivo, refreshClub } = useAuth();
@@ -115,7 +116,7 @@ export default function Configuracion() {
   };
 
   return (
-    <div className="space-y-6 max-w-2xl">
+    <div className="space-y-6 max-w-4xl">
       <div>
         <h2 className="text-2xl font-bold tracking-tight">Configuración del Club</h2>
         <p className="text-muted-foreground">Gestiona la información pública, la identidad visual y tu equipo de trabajo.</p>
@@ -130,6 +131,10 @@ export default function Configuracion() {
           <TabsTrigger value="equipo" className="flex items-center gap-2">
             <Users className="h-4 w-4" />
             Equipo / Staff
+          </TabsTrigger>
+          <TabsTrigger value="temporada" className="flex items-center gap-2">
+            <Archive className="h-4 w-4" />
+            Temporada 2027
           </TabsTrigger>
         </TabsList>
 
@@ -247,6 +252,10 @@ export default function Configuracion() {
 
         <TabsContent value="equipo" className="space-y-6">
           <StaffManager />
+        </TabsContent>
+
+        <TabsContent value="temporada" className="space-y-6">
+          <SeasonTransitionManager />
         </TabsContent>
       </Tabs>
     </div>

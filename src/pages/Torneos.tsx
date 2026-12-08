@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchClubActiveSeason, getTorneoSeason, isTorneoArchived, SEASON_2026 } from "@/lib/seasonService";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -229,6 +230,8 @@ export default function Torneos() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<any | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [activeSeason, setActiveSeason] = useState<number>(new Date().getFullYear());
+  const [seasonFilter, setSeasonFilter] = useState<number | "todas">(new Date().getFullYear());
 
   const fetchAll = async () => {
     setLoading(true);
@@ -240,9 +243,15 @@ export default function Torneos() {
       categoriasQuery = categoriasQuery.eq("club_id", clubId);
     }
 
-    const [{ data: t, error: et }, { data: c, error: ec }] = await Promise.all([torneosQuery, categoriasQuery]);
+    const [{ data: t, error: et }, { data: c, error: ec }, clubSeason] = await Promise.all([
+      torneosQuery,
+      categoriasQuery,
+      fetchClubActiveSeason(clubId),
+    ]);
     if (et) toast.error("Error cargando torneos: " + et.message);
     if (ec) toast.error("Error cargando categorías: " + ec.message);
+    setActiveSeason(clubSeason);
+    setSeasonFilter((prev) => (prev === new Date().getFullYear() && clubSeason !== prev ? clubSeason : prev));
     setTorneos(t ?? []);
     setCategorias(c ?? []);
     setLoading(false);
@@ -491,6 +500,11 @@ export default function Torneos() {
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <CardTitle className="text-base truncate">{t.nombre}</CardTitle>
+              {isTorneoArchived(t, activeSeason) && (
+                <Badge variant="outline" className="shrink-0 text-[10px] px-1.5 py-0 h-5 border-amber-500/40 text-amber-600 dark:text-amber-400">
+                  Archivo {getTorneoSeason(t)}
+                </Badge>
+              )}
               {Number(t.multiplicador_puntos) >= 2 && (
                 <Badge className="shrink-0 bg-primary text-primary-foreground text-[10px] px-1.5 py-0 h-5">
                   x{Number(t.multiplicador_puntos)}
@@ -660,8 +674,12 @@ export default function Torneos() {
     </Card>
   );
 
-  const torneosOficiales = torneos.filter(t => t.tipo !== "americano_individual");
-  const torneosSemanales = torneos.filter(t => t.tipo === "americano_individual");
+  const torneosBySeason =
+    seasonFilter === "todas"
+      ? torneos
+      : torneos.filter((t) => getTorneoSeason(t) === seasonFilter);
+  const torneosOficiales = torneosBySeason.filter(t => t.tipo !== "americano_individual");
+  const torneosSemanales = torneosBySeason.filter(t => t.tipo === "americano_individual");
 
   const categoriaNombre = (t: Torneo) => {
     if (t.tipo === "americano" || t.tipo === "americano_individual") return t.categoria_libre ?? "—";
@@ -678,6 +696,37 @@ export default function Torneos() {
           <p className="text-sm text-muted-foreground">
             Crear, editar y cambiar el estado de los torneos.
           </p>
+          <div className="flex flex-wrap items-center gap-1.5 mt-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={seasonFilter === activeSeason ? "default" : "outline"}
+              onClick={() => setSeasonFilter(activeSeason)}
+              className="h-7 text-xs font-bold"
+            >
+              Temporada {activeSeason} (Activa)
+            </Button>
+            {SEASON_2026 < activeSeason && (
+              <Button
+                type="button"
+                size="sm"
+                variant={seasonFilter === SEASON_2026 ? "default" : "outline"}
+                onClick={() => setSeasonFilter(SEASON_2026)}
+                className="h-7 text-xs font-bold"
+              >
+                Archivo 2026 (Solo lectura)
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant={seasonFilter === "todas" ? "default" : "outline"}
+              onClick={() => setSeasonFilter("todas")}
+              className="h-7 text-xs"
+            >
+              Todas
+            </Button>
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <GestionFechasDialog torneos={torneos} fetchAll={fetchAll} />

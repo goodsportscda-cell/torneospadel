@@ -52,6 +52,7 @@ import {
 import { toast } from "sonner";
 import PublicFooter from "@/components/PublicFooter";
 import { updateDocumentMeta } from "@/lib/seo";
+import { fetchClubActiveSeason, SEASON_2026 } from "@/lib/seasonService";
 
 type Categoria = { id: string; nombre: string; genero: string };
 
@@ -74,6 +75,7 @@ export default function RankingPublico() {
   const [placaOpen, setPlacaOpen] = useState(false);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [aniosDisp, setAniosDisp] = useState<number[]>([]);
+  const [activeSeason, setActiveSeason] = useState<number>(new Date().getFullYear());
   const [cuposMaster, setCuposMaster] = useState<Record<string, number>>({});
   const [clubId, setClubId] = useState<string | null>(() => searchParams.get("club_id"));
   const [resolvedSlug, setResolvedSlug] = useState<string>(activeClubSlug);
@@ -308,7 +310,12 @@ export default function RankingPublico() {
           .in("categoria_id", categoryIds)
         : { data: [] as { categoria_id: string; cupos: number }[] };
 
-      const anioSet = new Set<number>([new Date().getFullYear()]);
+      const clubActiveSeason = await fetchClubActiveSeason(club.id);
+      setActiveSeason(clubActiveSeason);
+      if (!searchParams.get("anio")) {
+        setFiltroAnio(clubActiveSeason);
+      }
+      const anioSet = new Set<number>([clubActiveSeason, SEASON_2026, new Date().getFullYear()]);
       setAniosDisp(Array.from(anioSet).sort((a, b) => b - a));
 
       const cuposMap: Record<string, number> = {};
@@ -589,12 +596,26 @@ export default function RankingPublico() {
               >
                 Oficial
               </Badge>
-              <Badge
-                variant="outline"
-                className="border-primary/20 dark:border-primary/40 px-3 py-1 text-[10px] uppercase font-bold shadow-sm"
-              >
-                Temporada {filtroAnio}
-              </Badge>
+              <div className="inline-flex items-center gap-1 rounded-full border border-primary/20 dark:border-primary/40 bg-background/60 p-0.5">
+                {aniosDisp.map((a) => {
+                  const selected = filtroAnio === a;
+                  const isArch = a < activeSeason;
+                  return (
+                    <button
+                      key={a}
+                      type="button"
+                      onClick={() => setFiltroAnio(a)}
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] uppercase font-bold transition ${
+                        selected
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {isArch ? `${a} Archivo` : `Temporada ${a}`}
+                    </button>
+                  );
+                })}
+              </div>
               <Badge
                 variant="outline"
                 className="border-amber-500/40 text-amber-600 dark:text-amber-400 bg-amber-500/10 px-3 py-1 text-[10px] uppercase font-bold"

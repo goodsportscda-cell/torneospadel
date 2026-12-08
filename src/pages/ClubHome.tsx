@@ -19,6 +19,7 @@ import { PlayerMasterProfileSection } from "@/components/master/PlayerMasterProf
 import { updateDocumentMeta } from "@/lib/seo";
 import { useClubRanking, type RankingRowUnified } from "@/hooks/useClubRanking";
 import { isAscenso, isCategoriaSuma, normalizarFiltroTorneoParam } from "@/lib/ranking";
+import { fetchClubActiveSeason, getTorneoSeason, SEASON_2026 } from "@/lib/seasonService";
 
 type Torneo = {
   id: string;
@@ -78,6 +79,8 @@ export default function ClubHome() {
   const [filtroGenero, setFiltroGenero] = useState<string>("todos");
   const [filtroAnio, setFiltroAnio] = useState<number>(new Date().getFullYear());
   const [aniosDisp, setAniosDisp] = useState<number[]>([new Date().getFullYear()]);
+  const [activeSeason, setActiveSeason] = useState<number>(new Date().getFullYear());
+  const [torneosSeasonFilter, setTorneosSeasonFilter] = useState<number>(new Date().getFullYear());
   const [copiado, setCopiado] = useState(false);
   const [busqueda, setBusqueda] = useState("");
 
@@ -178,8 +181,12 @@ export default function ClubHome() {
     tQuery = tQuery.eq("club_id", club.id);
     const { data: torneosAnios } = await tQuery;
 
-    const anioSet = new Set<number>();
-    anioSet.add(new Date().getFullYear());
+    const clubActiveSeason = await fetchClubActiveSeason(club.id);
+    setActiveSeason(clubActiveSeason);
+    setFiltroAnio(clubActiveSeason);
+    setTorneosSeasonFilter(clubActiveSeason);
+
+    const anioSet = new Set<number>([clubActiveSeason, SEASON_2026, new Date().getFullYear()]);
     (torneosAnios || []).forEach(t => {
       if (t.fecha_inicio) anioSet.add(new Date(t.fecha_inicio).getFullYear());
     });
@@ -285,8 +292,12 @@ export default function ClubHome() {
   }, [torneos]);
 
   const torneosActivosPortal = useMemo(() => {
-    return torneos.filter(t => t.estado === "en_curso");
-  }, [torneos]);
+    const bySeason = torneos.filter((t) => getTorneoSeason(t) === torneosSeasonFilter);
+    if (torneosSeasonFilter < activeSeason) {
+      return bySeason;
+    }
+    return bySeason.filter((t) => t.estado === "en_curso");
+  }, [torneos, torneosSeasonFilter, activeSeason]);
 
   const construirUrlRankingPublico = (): string => {
     const slug = club?.slug || "goodsports";
@@ -417,6 +428,36 @@ export default function ClubHome() {
           <TabsContent value="torneos" className="mt-6 space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold">Torneos y Resultados</h2>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={torneosSeasonFilter === activeSeason ? "default" : "outline"}
+                  onClick={() => setTorneosSeasonFilter(activeSeason)}
+                  className="h-7 text-xs font-bold"
+                >
+                  Temporada {activeSeason}
+                </Button>
+                {SEASON_2026 < activeSeason && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={torneosSeasonFilter === SEASON_2026 ? "default" : "outline"}
+                    onClick={() => setTorneosSeasonFilter(SEASON_2026)}
+                    className="h-7 text-xs font-bold"
+                  >
+                    Archivo 2026
+                  </Button>
+                )}
+              </div>
+              {torneosSeasonFilter < activeSeason && (
+                <Badge variant="outline" className="text-[10px] border-amber-500/40 text-amber-600 dark:text-amber-400">
+                  Archivo {torneosSeasonFilter} · Solo lectura
+                </Badge>
+              )}
             </div>
 
             {loadingTorneos ? (

@@ -83,6 +83,7 @@ import {
 } from "@/lib/ranking";
 import { type RankingRowUnified } from "@/hooks/useClubRanking";
 import { MasterPlacaModal, type PlacaJugadorItem } from "@/components/ranking/MasterPlacaModal";
+import { fetchClubActiveSeason, SEASON_2026 } from "@/lib/seasonService";
 import { useAuth } from "@/hooks/useAuth";
 import { useClubBrand } from "@/hooks/useClubBrand";
 import padelIdLogo from "@/assets/new-padel-id-logo.jpg";
@@ -159,6 +160,7 @@ export default function Ranking() {
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [aniosDisp, setAniosDisp] = useState<number[]>([]);
   const [cuposMaster, setCuposMaster] = useState<Record<string, number>>({});
+  const [activeSeason, setActiveSeason] = useState<number>(new Date().getFullYear());
 
   const [filtroAnio, setFiltroAnio] = useState<number>(new Date().getFullYear());
   const [filtroCategoria, setFiltroCategoria] = useState<string>("todas");
@@ -628,7 +630,7 @@ export default function Ranking() {
   const cargarTodo = async () => {
     if (!clubId) return;
     setLoading(true);
-    const [{ data: cats }, { data: cfg }, { data: anios }, { data: cupos }] =
+    const [{ data: cats }, { data: cfg }, { data: anios }, { data: cupos }, clubSeason] =
       await Promise.all([
         supabase
           .from("categorias")
@@ -642,6 +644,7 @@ export default function Ranking() {
           .order("orden"),
         supabase.from("ranking_jugadores").select("anio"),
         supabase.from("cupos_master").select("categoria_id, cupos"),
+        fetchClubActiveSeason(clubId),
       ]);
 
     let loadedCats = (cats ?? []) as Categoria[];
@@ -714,9 +717,13 @@ export default function Ranking() {
     setPuntosCfg(
       (cfg ?? []) as { instancia: Instancia; puntos: number; orden: number }[]
     );
-    const anioSet = new Set<number>();
+    const anioSet = new Set<number>([clubSeason, SEASON_2026]);
     (anios ?? []).forEach((a: { anio: number }) => anioSet.add(a.anio));
     anioSet.add(new Date().getFullYear());
+    setActiveSeason(clubSeason);
+    if (!searchParams.get("anio")) {
+      setFiltroAnio(clubSeason);
+    }
     setAniosDisp(Array.from(anioSet).sort((a, b) => b - a));
     const cuposMap: Record<string, number> = {};
     (cupos ?? []).forEach((c: { categoria_id: string; cupos: number }) => {
@@ -2233,7 +2240,7 @@ export default function Ranking() {
               <SelectContent>
                 {aniosDisp.map((a) => (
                   <SelectItem key={a} value={String(a)}>
-                    {a}
+                    {a < activeSeason ? `${a} (Archivo)` : a}
                   </SelectItem>
                 ))}
               </SelectContent>
